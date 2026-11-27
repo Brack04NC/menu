@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 2,
+  "restaurant": {
+    "name": "Lume",
+    "tagline": {
+      "it": "OSTERIA CONTEMPORANEA",
+      "en": "CONTEMPORARY OSTERIA"
+    },
+    "location": {
+      "it": "Osimo, Marche",
+      "en": "Osimo, Marche"
+    },
+    "description": {
+      "it": "Una piccola osteria, una grande passione per le cose buone. Pasta fatta a mano, verdure di stagione e una carta dei vini che racconta il territorio.",
+      "en": "A small osteria, a passion for good food. Handmade pasta, seasonal vegetables and a wine list that tells the story of our region."
+    },
+    "coverCharge": 2.5,
+    "currency": "EUR",
+    "timezone": "Europe/Rome",
+    "hours": {
+      "it": "Pranzo 12:30–14:30 · Cena 19:30–22:30",
+      "en": "Lunch 12:30–14:30 · Dinner 19:30–22:30"
+    },
+    "closed": {
+      "it": "Lunedì",
+      "en": "Monday"
+    },
+    "address": null,
+    "phone": null,
+    "email": null,
+    "reservationUrl": null,
+    "mapsUrl": null,
+    "landingUrl": null,
+    "logo": null
+  },
+  "languages": [
+    "it",
+    "en"
+  ],
+  "defaultLanguage": "it",
+  "isDemo": true,
+  "contentReviewed": false,
+  "updatedAt": "2026-11-26",
+  "baseUrl": "https://lume-menu.brack04nc.chatgpt.site",
+  "menuPath": "/menu/",
+  "seo": {
+    "indexable": false,
+    "title": {
+      "it": "Menù Lume · Osteria a Osimo",
+      "en": "Lume menu · Osteria in Osimo"
+    },
+    "description": {
+      "it": "Esplora il menù dimostrativo di Lume a Osimo: piatti di stagione, vini, menù fissi, prezzi, ingredienti e allergeni.",
+      "en": "Explore Lume’s demo menu in Osimo: seasonal dishes, wines, set menus, prices, ingredients and allergens."
+    },
+    "image": "assets/social-preview.png"
+  },
+  "branding": {
+    "preset": "osteria",
+    "light": {
+      "paper": "#f8f8f3",
+      "surface": "#ffffff",
+      "ink": "#193d32",
+      "muted": "#59685e",
+      "accent": "#bb3e1f",
+      "line": "#d9e0d4",
+      "soft": "#ebf0e7"
+    },
+    "dark": {
+      "paper": "#101a17",
+      "surface": "#18241f",
+      "ink": "#e5eee6",
+      "muted": "#acb9af",
+      "accent": "#ff9673",
+      "line": "#35473b",
+      "soft": "#24392c"
+    },
+    "typography": "serif"
+  },
+  "features": {
+    "featured": true,
+    "favorites": true,
+    "print": true,
+    "showUnavailable": true,
+    "compactQr": true
+  },
+  "featured": {
+    "id": "tagliatelle",
+    "title": {
+      "it": "La felicità è fatta a mano.",
+      "en": "Happiness is handmade."
+    },
+    "caption": {
+      "it": "Pasta fresca, ogni giorno.",
+      "en": "Fresh pasta, every day."
+    }
+  },
+  "editorial": {
+    "intro": {
+      "it": "Buon appetito.",
+      "en": "Enjoy your meal."
+    },
+    "subtitle": {
+      "it": "La nostra cucina. Il tuo momento.",
+      "en": "Our kitchen. Your moment."
+    },
+    "sideNote": {
+      "it": "Di stagione. Con passione.",
+      "en": "Seasonal. Made with passion."
+    },
+    "ending": {
+      "it": "Le cose buone meritano il loro tempo.",
+      "en": "Good things deserve their time."
+    },
+    "endingSub": {
+      "it": "Chiedici un consiglio, siamo qui per te.",
+      "en": "Ask us for a recommendation. We are here for you."
+    }
+  },
+  "privacy": {
+    "notice": {
+      "it": "Questo menù non usa strumenti di analisi o pubblicità. Tema e preferiti sono salvati soltanto sul dispositivo. I contenuti del locale sono dimostrativi.",
+      "en": "This menu does not use analytics or advertising tools. Theme and favourites are stored only on your device. Restaurant content is illustrative."
+    },
+    "policyUrl": null
+  }
+}

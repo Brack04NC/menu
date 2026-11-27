@@ -1,0 +1,15 @@
+{
+  "name": "lume-menu-template",
+  "version": "2.0.2",
+  "private": true,
+  "description": "Menù statico personalizzabile per ristoranti",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:content": "node scripts/build.mjs --skip-assets",
+    "test": "node --test tests/core.cjs tests/view.cjs tests/build.cjs",
+    "test:dom": "node --test tests/dom.cjs tests/regressions.cjs"
+  },
+  "devDependencies": {
+    "jsdom": "26.1.0"
+  }
+}
