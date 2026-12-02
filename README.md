@@ -9,7 +9,7 @@ Il sito pronto è nella cartella `dist/`. Apri `dist/index.html` per controllare
 1. Modifica `config/site.json`: locale, lingue, marchio, contatti, colori, URL e testi.
 2. Modifica `config/menu.json`: categorie, piatti, vini, menù fissi, prezzi e informazioni alimentari.
 3. Rivedi ricette, allergeni, traduzioni, orari e foto con il locale. La demo non costituisce una carta approvata da un ristorante.
-4. Rigenera con Node 20+ e Python 3.10+:
+4. Rigenera con Node 20+ e Python 3.11+:
 
 ```bash
 python3 -m pip install -r requirements.txt
@@ -96,7 +96,7 @@ Il collegamento di un piatto si copia dalla sua scheda. Se la Clipboard API non 
 
 ## Foto e file generati
 
-Metti le fotografie WebP originali in `assets/originals/`; nella voce usa `image:"assets/nome.webp"`. La build produce varianti 480/960/1536, elimina metadati mediante ricodifica, imposta srcset e dimensioni e usa caricamento differito nelle schede. Una foto assente usa il layout senza immagine; un errore di caricamento nasconde la zona fotografica senza rimuovere la voce. Per rapporti diversi da 3:2 valuta il ritaglio nei riquadri durante il collaudo.
+Metti le fotografie WebP originali in `assets/originals/` e nella voce usa `image:"assets/nome.webp"`. La build pubblica le foto delle voci attive, crea varianti 480/960/1536 e ricodifica i file. Per il logo e l'immagine di condivisione puoi usare i percorsi indicati nella configurazione sotto `assets/custom/`. Scegli nomi distinti dagli asset generati, come `favicon.svg` e `social-preview.png`. Una foto assente usa il layout senza immagine. Per rapporti diversi da 3:2 valuta il ritaglio nei riquadri durante il collaudo.
 
 Vengono prodotti favicon dal marchio, anteprima di condivisione 1200×630, `menu-qr.svg/png`, `menu-it.pdf`, `menu-en.pdf` e `supporto-qr.pdf` A5. Il QR apre categorie e ricerca in modalità tavolo. La demo usa `https://menu.doublen.it/menu/?mode=table`. Per un locale rigenera il QR con il dominio definitivo e prova la scansione alla dimensione reale. Puoi aggiornare la carta senza ristampare il QR se l'indirizzo resta stabile.
 
@@ -117,7 +117,7 @@ Importazione e ripristino sono un'anteprima validata finché non aggiungi `--app
 
 L'esportazione JSON include tutti i dettagli di sito e carta; conserva anche sorgenti e originali fotografici per un ripristino completo. In un repository Git, lo storico delle versioni integra questi backup manuali.
 
-Per una voce nuova o un elenco di allergeni modificato, compila entrambe le colonne `allergens` e `allergensStatus` e indica `verified` dopo la verifica. Se l'elenco resta identico, puoi omettere la colonna dello stato. Quando aggiorni solo lo stato, anche quel valore passa la validazione. Se il ripristino JSON si interrompe durante la sostituzione del secondo file, il comando recupera la configurazione precedente.
+Per una voce nuova, una ricetta modificata o un elenco di allergeni modificato, compila `allergens` e `allergensStatus` e indica `verified` soltanto dopo aver controllato la dichiarazione. Se cambi gli ingredienti di una voce esistente, conferma il controllo impostando anche `allergensReviewed=yes` nella stessa riga. L'esportazione lascia questa colonna vuota. Le colonne degli ingredienti corrispondono alle lingue attive. Il ripristino accetta un backup valido anche se il JSON attivo è corrotto e conserva i file originali in `config/backups/`. Se fallisce la sostituzione del secondo file, il comando recupera la configurazione precedente.
 
 ## Installazione e verifiche
 
@@ -132,6 +132,6 @@ npm run test:dom
 npm run build:content
 ```
 
-GitHub Actions esegue gli stessi controlli su ogni pull request e su `main`, usando Node 24 e Python 3.12.
+GitHub Actions esegue i controlli su ogni pull request e su `main`, usando Node 24 e Python 3.12. Verifica anche che `dist/` nel commit corrisponda agli artefatti della build completa.
 
-Le prove funzionali incluse si basano sulla carta demo: dopo averla sostituita, adatta i loro identificativi e conteggi. Il validatore della build si applica a qualsiasi carta. I test DOM non sostituiscono un browser, un dispositivo reale o un audit di accessibilità. Il pacchetto pronto non richiede dipendenze durante la navigazione e non usa font remoti, analytics o cookie pubblicitari. Tema e preferiti rimangono nel localStorage del dispositivo; la schermata Privacy permette di cancellarli.
+Le prove funzionali incluse si basano sulla carta demo. Dopo averla sostituita, adatta identificativi e conteggi dei test. Il validatore della build si applica a qualsiasi carta. Tema e preferiti sono salvati nel localStorage e si cancellano dalla schermata Privacy. Ricerca ed esclusioni alimentari restano nel frammento dell'indirizzo, visibile al browser. Il pulsante di condivisione copia il collegamento al solo piatto.

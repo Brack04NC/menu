@@ -8,6 +8,34 @@ test('malformed collections yield validation errors instead of crashing',()=>{fo
 test('wine selection clears hidden dietary filter through the shared category transition',()=>{const state=C.defaults();state.diet='vegan';C.changeCategory(state,'vini',M.categories);assert.equal(state.diet,'all');assert.equal(C.select(C.prepare(S,M,'it',at),state,{date:at}).length,6);});
 test('glass comparison includes six wines below EUR 8 while bottle comparison includes none',()=>{const p=C.prepare(S,M,'it',at),s={...C.defaults(),category:'vini',maxPrice:8};assert.equal(C.select(p,s,{date:at}).length,0);s.priceBasis='glass';assert.equal(C.select(p,s,{date:at}).length,6);p.items.find(i=>i.id==='conero').glassPrice=null;assert.equal(C.select(p,s,{date:at}).length,5);});
 test('deep links preserve wine subtype, exclusions and price basis; URL round trip is stable',()=>{const url='https://menu.example/menu/?category=vini&wine=white&basis=glass&max=8&exclude=7,7,foo&diet=vegan';const s=C.stateFromUrl(url,M.categories);assert.equal(s.wineType,'white');assert.equal(s.diet,'all');assert.deepEqual(s.exclusions,[7]);assert.equal(C.stateFromUrl(C.urlForState(url,s,'verdicchio').href,M.categories).wineType,'white');assert.equal(C.urlForState(url,s,'verdicchio').searchParams.get('dish'),'verdicchio');});
+
+test('search and allergen exclusions migrate from query parameters to the browser fragment',()=>{
+ const original='https://menu.example/menu/?mode=table&q=pasta+al+rag%C3%B9&exclude=7%2C8#lm-content';
+ const state=C.stateFromUrl(original,M.categories);
+ const url=C.urlForState(original,state,'tagliatelle');
+ assert.deepEqual([...url.searchParams],[['mode','table'],['dish','tagliatelle']]);
+ assert.match(url.hash,/^#lume\?/);
+ assert.equal(C.stateFromUrl(url,M.categories).query,'pasta al ragù');
+ assert.deepEqual(C.stateFromUrl(url,M.categories).exclusions,[7,8]);
+ assert.equal(C.urlForState(url,C.defaults()).hash,'#lm-content');
+ assert.equal(C.urlForState(url,state,'tagliatelle').href,url.href);
+});
+
+test('indexing requires a boolean and wine glass volume accepts null or non-empty text',()=>{
+ const site=clone(S),menu=clone(M);
+ site.isDemo=false;
+ site.contentReviewed=true;
+ site.seo.indexable='false';
+ assert.ok(C.validate(site,menu).some(error=>error.startsWith('site.seo.indexable:')));
+ site.seo.indexable=false;
+ const glass=menu.items.find(item=>item.glassPrice!=null);
+ glass.glassVolume=null;
+ assert.deepEqual(C.validate(site,menu),[]);
+ for(const volume of [42,'  ',{}]){
+  glass.glassVolume=volume;
+  assert.ok(C.validate(site,menu).some(error=>error.includes('.glassVolume:')));
+ }
+});
 test('ingredient and pairing matches are labeled, names rank higher, typo tolerance is limited',()=>{const p=C.prepare(S,M,'it',at),s={...C.defaults(),query:'tagliatelle'};const r=C.select(p,s,{date:at});assert.equal(r[0].id,'tagliatelle');assert.ok(r.find(i=>i.kind==='wine'));s.query='tagliatele';assert.ok(C.select(p,s,{date:at}).some(i=>i.id==='tagliatelle'&&i.searchResult.fuzzy));s.query='<img onerror=alert(1)>';assert.equal(C.select(p,s,{date:at}).length,0);});
 test('bilingual aliases are searched in either language, with accent and typo tolerance',()=>{
  for(const lang of S.languages){

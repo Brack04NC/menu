@@ -1,5 +1,6 @@
 /* Interaction regression tests. Native layout and mobile gestures require real-device QA. */
 const test=require('node:test'),assert=require('node:assert/strict'),{load}=require('./helpers/dom.cjs');
+const site=require('../config/site.json');
 const beforeLunch='2026-10-06T10:29:00Z';
 test('dish deep links show both alias languages directly below the action buttons',async()=>{
  for(const [lang,query,id,other,alias] of [
@@ -22,6 +23,60 @@ test('search and sort remain global in the DOM, including a filter changed befor
   click('[data-action="reset"]');change('[data-field="sort"]','price-asc');assert.equal($$('.lm-card')[0].dataset.item,'caffe');
   change('[data-field="sort"]','price-desc');assert.equal($$('.lm-card')[0].dataset.item,'menu-casa');
   click('[data-action="reset"]');assert.equal($$('.lm-menu-section').length,8);
+ }finally{dom.window.close();}
+});
+test('a pause after a space never joins words in the search field',async()=>{
+ const {dom,w,$,$$,clock}=await load('it','?mode=table',{now:beforeLunch});
+ try{
+  const input=$('[data-field="query"]');
+  const type=text=>{
+   input.value+=text;
+   input.dispatchEvent(new w.Event('input',{bubbles:true}));
+   clock.advance(140);
+  };
+  input.focus();
+  type('pasta ');
+  assert.equal(input.value,'pasta ');
+  assert.equal(w.LumeMenuInstance.getState().query,'pasta');
+  type('al ragù');
+  assert.equal(input.value,'pasta al ragù');
+  assert.deepEqual($$('.lm-card').map(card=>card.dataset.item),['tagliatelle']);
+  const url=new URL(w.location.href);
+  assert.equal(url.searchParams.has('q'),false);
+  assert.equal(new URLSearchParams(url.hash.slice('#lume?'.length)).get('q'),'pasta al ragù');
+  $('.lm-skip').click();
+  assert.equal(w.document.activeElement,$('#lm-content'));
+  assert.equal(new URL(w.location.href).hash,url.hash);
+  $('[data-action="clear-search"]').click();
+  assert.equal(input.value,'');
+ }finally{dom.window.close();}
+});
+test('Back and Forward restore a nested dish view and the exact opening link',async()=>{
+ const {dom,w,$}=await load();
+ try{
+  const selector='[data-item="menu-casa"] .lm-detail-link',opener=$(selector);
+  const travel=method=>new Promise(resolve=>{
+   w.addEventListener('popstate',resolve,{once:true});
+   w.history[method]();
+  });
+  opener.focus();
+  opener.click();
+  const scroll=$('.lm-dish-scroll'),course=()=>scroll.querySelector('[data-dish="tiramisu"]');
+  scroll.scrollTop=920;
+  course().focus();
+  course().click();
+  assert.match($('#lm-dish-title').textContent,/tiramisù/i);
+  await travel('back');
+  assert.equal($('#lm-dish-title').textContent,'Menù della casa');
+  assert.equal(scroll.scrollTop,920);
+  assert.equal(w.document.activeElement,course());
+  await travel('forward');
+  assert.match($('#lm-dish-title').textContent,/tiramisù/i);
+  await travel('back');
+  await travel('back');
+  assert.equal($('#lm-dish-dialog').open,false);
+  assert.equal(w.document.activeElement,$(selector));
+  assert.notEqual($(selector),opener);
  }finally{dom.window.close();}
 });
 test('suspended featured dish has no actionable references and its deep link is cleared',async()=>{
@@ -75,8 +130,10 @@ test('language navigation retains table mode and supported filter state',async()
   assert.equal(active.pathname,'/menu/en/');
   assert.equal(brand.pathname,'/menu/en/');
   assert.equal(brand.searchParams.get('mode'),'table');
-  assert.deepEqual(Object.fromEntries(other.searchParams),{mode:'table',category:'vini',wine:'white',basis:'glass',max:'12.9',sort:'price-asc',exclude:'7',available:'1'});
+  assert.deepEqual(Object.fromEntries(other.searchParams),{mode:'table',category:'vini',wine:'white',basis:'glass',max:'12.9',sort:'price-asc',available:'1'});
+  assert.equal(other.hash,'#lume?exclude=7');
   assert.equal(active.search,other.search);
+  assert.equal(active.hash,other.hash);
   assert.equal($('.lm-allergens-trigger').getAttribute('aria-label'),'Allergens');
   assert.equal($('[data-action="search-filters"]').getAttribute('aria-label'),'Filters');
   assert.equal($('[data-field="maxPrice"]').validity.valid,true);
@@ -125,9 +182,24 @@ test('copy fallback appears in the active dialog when clipboard is missing or de
    if(denied)Object.defineProperty(w.navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw new Error('Permission denied');}}});
    click('#lm-dish-dialog [data-action="share"]');await new Promise(r=>setImmediate(r));
    const label=$('#lm-dish-dialog .lm-copy-fallback'),input=label.querySelector('input');assert.equal(label.hidden,false);assert.equal(w.document.activeElement,input);assert.equal(input.selectionStart,0);assert.equal(input.selectionEnd,input.value.length);
-   assert.equal(new URL(input.value).searchParams.get('dish'),'conero');assert.equal(new URL(input.value).searchParams.get('category'),'vini');assert.ok($$('.lm-fallback-details .lm-copy-fallback').every(x=>x.hidden));
+   assert.equal(input.value,new URL(site.menuPath+'?dish=conero',site.baseUrl).href);assert.ok($$('.lm-fallback-details .lm-copy-fallback').every(x=>x.hidden));
   }finally{dom.window.close();}
  }
+});
+test('language links keep private filters in fragments and sharing a dish copies only the canonical link',async()=>{
+ const {dom,w,$,click}=await load('en','?mode=table&category=vini&q=verdicchio&exclude=1&dish=verdicchio',{module:true});
+ try{
+  const original=new URL(w.location.href),link=new URL($('[data-language="it"]').href);
+  for(const url of [original,link]){
+   assert.equal(url.searchParams.has('q'),false);
+   assert.equal(url.searchParams.has('exclude'),false);
+   assert.equal(url.hash,'#lume?q=verdicchio&exclude=1');
+  }
+  let copied;
+  Object.defineProperty(w.navigator,'clipboard',{value:{writeText:async url=>{copied=url;}}});
+  click('#lm-dish-dialog [data-action="share"]');
+  assert.equal(copied,new URL(site.menuPath+'en/?dish=verdicchio',site.baseUrl).href);
+ }finally{dom.window.close();}
 });
 test('successful clipboard copy confirms the active dish and a late failure never changes another dish',async()=>{
  const {dom,w,$,click}=await load('it','?dish=conero');try{

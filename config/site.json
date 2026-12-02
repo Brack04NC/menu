@@ -119,8 +119,8 @@
   },
   "privacy": {
     "notice": {
-      "it": "Questo menù non usa strumenti di analisi o pubblicità. Tema e preferiti sono salvati soltanto sul dispositivo. I contenuti del locale sono dimostrativi.",
-      "en": "This menu does not use analytics or advertising tools. Theme and favourites are stored only on your device. Restaurant content is illustrative."
+      "it": "Tema e preferiti sono salvati sul dispositivo. Ricerca ed esclusioni alimentari restano nel browser durante la consultazione. Il pulsante di condivisione copia il collegamento al piatto. I contenuti del locale sono dimostrativi.",
+      "en": "Theme and favourites are stored on your device. Search and food exclusions stay in the browser while you browse. The share button copies the link to the dish. Restaurant content is illustrative."
     },
     "policyUrl": null
   }

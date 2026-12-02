@@ -22,9 +22,13 @@ ink=s['branding']['light']['ink'];muted=s['branding']['light']['muted'];accent=s
 loc=lambda v,lang:v.get(lang,v.get('it','')) if isinstance(v,dict) else (v or '')
 esc=lambda v:html.escape(str(v or '')).replace('\u2011','-')
 
-for file in originals.iterdir():
- if file.suffix.lower()!='.webp':continue
- image=ImageOps.exif_transpose(Image.open(file)).convert('RGB')
+for filename in data['photos']:
+ file=originals/filename
+ try:
+  with Image.open(file,formats=['WEBP']) as original:
+   image=ImageOps.exif_transpose(original).convert('RGB')
+ except (OSError,ValueError) as error:
+  raise SystemExit(f'Immagine WebP non leggibile: {filename} ({error})') from error
  for width in [480,960,1536]:
   target=image.copy();target.thumbnail((width,math.ceil(width*image.height/image.width)),Image.Resampling.LANCZOS);target.save(out/(file.stem+'-'+str(width)+'.webp'),'WEBP',quality=80,method=6)
  # Stable filename for semantic metadata and simple integrations.
@@ -85,7 +89,10 @@ for lang,p in data['prepared'].items():
   for entry_index,item in enumerate(entries):
    unit=t.get(item.get('priceUnit'),'')
    price=money(item['price'])+' '+(t['bottle']+' · '+item['volume'] if item['kind']=='wine' else unit)
-   if item.get('glassPrice') is not None:price+=' / '+money(item['glassPrice'])+' '+t['glass']+' · '+item.get('glassVolume','')
+   if item['kind']=='wine' and item.get('glassPrice') is not None:
+    glass_format=t['glass']
+    if item.get('glassVolume'):glass_format+=' · '+item['glassVolume']
+    price+=' / '+money(item['glassPrice'])+' '+glass_format
    table=Table([[P(item['name'],'item'),Paragraph(esc(price).replace(' / ','<br/>'),styles['price'])]],colWidths=[112*mm,62*mm]);table.setStyle(TableStyle([('VALIGN',(0,0),(-1,-1),'TOP'),('LEFTPADDING',(0,0),(-1,-1),0),('RIGHTPADDING',(0,0),(-1,-1),0),('BOTTOMPADDING',(0,0),(-1,-1),5)]));block=[table,P(item['description'])]
    tags=[t[b] for b in item.get('badges',[])]+([t[item['diet']]] if item.get('diet') else [])
    if item['availabilityState']!='available':tags.append(t[item['availabilityState']])

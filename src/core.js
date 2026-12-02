@@ -78,7 +78,8 @@
     need(validDate(site.updatedAt),'site.updatedAt','updatedAt deve essere una data valida YYYY-MM-DD');
     need(typeof site.isDemo==='boolean','site.isDemo','isDemo deve essere true o false');
     need(site.isDemo!==false||site.contentReviewed===true,'site.contentReviewed','per un locale reale imposta contentReviewed:true dopo la verifica');
-    need(!(site.isDemo&&site.seo?.indexable),'site.seo.indexable','la demo non può essere indicizzabile: imposta seo.indexable:false');
+    need(typeof site.seo?.indexable==='boolean','site.seo.indexable','usa true o false');
+    need(!(site.isDemo&&site.seo?.indexable===true),'site.seo.indexable','la demo non può essere indicizzabile: imposta seo.indexable:false');
     for(const field of ['tagline','location','description','hours','closed'])localized(restaurant?.[field],'site.restaurant.'+field);
     amount(restaurant?.coverCharge,'site.restaurant.coverCharge');
     const currency=restaurant?.currency;
@@ -187,6 +188,7 @@
       asset(entry.image,path+'.image',/^assets\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.webp$/);
       need(['portion','bottle','person','100g','kg'].includes(entry.priceUnit),path+'.priceUnit','unità prezzo non valida');
       if(entry.glassPrice!=null)amount(entry.glassPrice,path+'.glassPrice');
+      if(entry.glassVolume!=null)need(typeof entry.glassVolume==='string'&&entry.glassVolume.trim(),path+'.glassVolume','usa un formato testuale o null');
       if(entry.kind==='wine'){
         need(['red','white','sparkling','rose'].includes(entry.wineType),path+'.wineType','tipo vino non valido');
         localized(entry.producer,path+'.producer');
@@ -398,7 +400,52 @@
   }
   const defaults=()=>({category:'all',diet:'all',exclusions:[],wineType:'all',query:'',maxPrice:null,sort:'menu',priceBasis:'bottle',onlyAvailable:false,favoritesOnly:false,favorites:[],badgeLabels:{}});
   function changeCategory(state,id,categories){state.category=id;state.wineType='all';if(['wine','drink'].includes(categories.find(c=>c?.id===id)?.type))state.diet='all';return state;}
-  function stateFromUrl(url,categories){const s=defaults(),p=new URL(url,'https://example.test').searchParams;const cat=p.get('category');if(categories.some(c=>c.id===cat))s.category=cat;s.query=(p.get('q')||'').slice(0,120);if(['vegetarian','vegan'].includes(p.get('diet')))s.diet=p.get('diet');if(['red','white','sparkling','rose'].includes(p.get('wine')))s.wineType=p.get('wine');if(p.get('basis')==='glass')s.priceBasis='glass';if(p.has('max')&&p.get('max')!==''&&Number.isFinite(Number(p.get('max')))&&Number(p.get('max'))>=0)s.maxPrice=Number(p.get('max'));if(['price-asc','price-desc','name'].includes(p.get('sort')))s.sort=p.get('sort');s.exclusions=(p.get('exclude')||'').split(',').filter(Boolean).map(Number).filter(n=>Number.isInteger(n)&&n>=1&&n<=14);s.exclusions=[...new Set(s.exclusions)];s.onlyAvailable=p.get('available')==='1';s.favoritesOnly=p.get('favorites')==='1';if(['wine','drink'].includes(categories.find(c=>c.id===s.category)?.type))s.diet='all';return s;}
-  function urlForState(url,state,dishId=null){const u=new URL(url,'https://example.test');for(const key of ['category','q','diet','wine','basis','max','sort','exclude','available','favorites','dish'])u.searchParams.delete(key);if(state.category!=='all')u.searchParams.set('category',state.category);if(state.query)u.searchParams.set('q',state.query);if(state.diet!=='all')u.searchParams.set('diet',state.diet);if(state.wineType!=='all')u.searchParams.set('wine',state.wineType);if(state.priceBasis==='glass')u.searchParams.set('basis','glass');if(state.maxPrice!=null)u.searchParams.set('max',String(state.maxPrice));if(state.sort!=='menu')u.searchParams.set('sort',state.sort);if(state.exclusions.length)u.searchParams.set('exclude',state.exclusions.join(','));if(state.onlyAvailable)u.searchParams.set('available','1');if(state.favoritesOnly)u.searchParams.set('favorites','1');if(dishId)u.searchParams.set('dish',dishId);return u;}
+  // The fragment preserves filter state without including food exclusions or text in HTTP requests.
+  const filterFragment='#lume?';
+  function privateFilters(url){
+    return url.hash.startsWith(filterFragment)?new URLSearchParams(url.hash.slice(filterFragment.length)):null;
+  }
+  function stateFromUrl(url,categories){
+    const state=defaults(),target=new URL(url,'https://example.test'),params=target.searchParams;
+    const filters=privateFilters(target)||params; // Accept old links that used query parameters.
+    const category=categories.find(item=>item.id===params.get('category'));
+    if(category)state.category=category.id;
+    state.query=(filters.get('q')||'').slice(0,120);
+    if(!['wine','drink'].includes(category?.type)&&['vegetarian','vegan'].includes(params.get('diet')))state.diet=params.get('diet');
+    if(['red','white','sparkling','rose'].includes(params.get('wine')))state.wineType=params.get('wine');
+    if(params.get('basis')==='glass')state.priceBasis='glass';
+    const max=params.get('max');
+    if(max!==null&&max!==''&&Number.isFinite(Number(max))&&Number(max)>=0)state.maxPrice=Number(max);
+    if(['price-asc','price-desc','name'].includes(params.get('sort')))state.sort=params.get('sort');
+    const exclusions=(filters.get('exclude')||'').split(',').filter(Boolean).map(Number);
+    state.exclusions=[...new Set(exclusions.filter(id=>Number.isInteger(id)&&id>=1&&id<=14))];
+    state.onlyAvailable=params.get('available')==='1';
+    state.favoritesOnly=params.get('favorites')==='1';
+    return state;
+  }
+  function urlForState(url,state,dishId=null){
+    const target=new URL(url,'https://example.test'),params=target.searchParams;
+    for(const key of ['category','q','diet','wine','basis','max','sort','exclude','available','favorites','dish'])params.delete(key);
+    if(state.category!=='all')params.set('category',state.category);
+    if(state.diet!=='all')params.set('diet',state.diet);
+    if(state.wineType!=='all')params.set('wine',state.wineType);
+    if(state.priceBasis==='glass')params.set('basis','glass');
+    if(state.maxPrice!=null)params.set('max',String(state.maxPrice));
+    if(state.sort!=='menu')params.set('sort',state.sort);
+    if(state.onlyAvailable)params.set('available','1');
+    if(state.favoritesOnly)params.set('favorites','1');
+    if(dishId)params.set('dish',dishId);
+
+    const current=privateFilters(target);
+    const anchor=current?(current.get('anchor')||''):target.hash.slice(1);
+    const filters=new URLSearchParams();
+    if(state.query)filters.set('q',state.query);
+    if(state.exclusions.length)filters.set('exclude',state.exclusions.join(','));
+    if(filters.size){
+      if(anchor)filters.set('anchor',anchor);
+      target.hash=filterFragment+filters.toString();
+    }else target.hash=anchor;
+    return target;
+  }
   return {escape,localize,normalize,aliasGroups,validate,prepare,availability,isVisible,inSchedule,localParts,effectivePrice,searchMatch,select,staticCatalog,defaults,changeCategory,stateFromUrl,urlForState,validDate};
 });

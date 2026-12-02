@@ -28,6 +28,10 @@ test('only the two hashed bundles are immutable and stable menu files are revali
  assert.equal(rules.get('/menu/'),'no-cache');
  assert.equal(rules.get('/assets/menu-*'),undefined);
  assert.doesNotMatch(headers,/\/\*\n(?:  [^\n]*\n)*  Cache-Control:/);
+ assert.match(headers,/^  Referrer-Policy: strict-origin$/m);
+ for(const route of ['/assets/menu-it.pdf','/assets/menu-en.pdf','/assets/supporto-qr.pdf','/menu/module.html','/menu/en/module.html']){
+  assert.ok(headers.includes(route+'\n  Cache-Control: no-cache\n  X-Robots-Tag: noindex\n'),route);
+ }
  assert.match(fs.readFileSync(path.join(dist,'robots.txt'),'utf8'),/^Allow: \/$/m);
  assert.doesNotMatch(fs.readFileSync(path.join(dist,'sitemap.xml'),'utf8'),/<loc>/);
 });
@@ -51,6 +55,9 @@ test('generated routes, SEO and offer prices use the normalized origin and canon
  assert.ok(read('menu/en/module.html').includes('href="'+canonical+'en/print/"'));
  assert.ok(read('embed.html').includes('content="noindex,follow"'));
  assert.ok(read('menu/print/index.html').includes('content="noindex,follow"'));
+ assert.ok(it.includes('<meta name="referrer" content="strict-origin">'));
+ assert.ok(read('_headers').includes('/menu/module.html\n  Cache-Control: no-cache\n  X-Robots-Tag: noindex\n'));
+ assert.ok(!read('_headers').includes('/assets/menu-it.pdf\n  Cache-Control: no-cache\n  X-Robots-Tag: noindex\n'));
  assert.deepEqual(Array.from(read('sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g),match=>match[1]),[canonical,canonical+'en/']);
  assert.doesNotMatch(read('robots.txt'),/Disallow:/);
  const manifest=JSON.parse(read('asset-manifest.json'));
@@ -104,7 +111,7 @@ test('content build keeps current nested custom assets and missing references pr
  const before=read('menu/index.html');
  assert.ok(before.includes('../'+logo));
  assert.ok(before.includes(S.baseUrl+'/'+socialImage));
- assert.ok(read(logo).includes('Lume nuovo'));
+ assert.equal(read(logo),'<svg><title>Lume nuovo</title></svg>');
 
  fs.rmSync(path.join(folder,'assets/custom/loghi/condivisione.png'));
  const missingSocial=run(folder);
@@ -120,6 +127,103 @@ test('content build keeps current nested custom assets and missing references pr
  assert.equal(missingVariant.status,1);
  assert.ok(missingVariant.stderr.includes(missingPhoto));
  assert.equal(read('menu/index.html'),before);
+});
+
+test('a configured custom logo cannot be silently replaced by the generated favicon',t=>{
+ const folder=tempProject();
+ t.after(()=>fs.rmSync(folder,{recursive:true,force:true}));
+ const logo='assets/favicon.svg';
+ const current=fs.readFileSync(path.join(folder,'dist',logo));
+ const custom=path.join(folder,'assets/custom');
+ fs.mkdirSync(custom);
+ fs.writeFileSync(path.join(custom,'favicon.svg'),'<svg><title>Logo cliente</title></svg>');
+ fs.writeFileSync(path.join(folder,'config/site.json'),JSON.stringify({
+  ...S,restaurant:{...S.restaurant,logo}
+ }));
+ const result=run(folder);
+ assert.equal(result.status,1);
+ assert.match(result.stderr,/Nome riservato a un asset generato: assets\/favicon\.svg/);
+ assert.deepEqual(fs.readFileSync(path.join(folder,'dist',logo)),current);
+});
+
+test('published payload stays schema-compatible without private fields or unreferenced assets',t=>{
+ const folder=tempProject();
+ t.after(()=>fs.rmSync(folder,{recursive:true,force:true}));
+ const marker='Nota interna di revisione';
+ const site=structuredClone(S),menu=structuredClone(M);
+ site.isDemo=false;
+ site.contentReviewed=true;
+ site.seo.indexable=true;
+ site.restaurant.address={streetAddress:'Via di Prova 1',internal:marker};
+ site.branding.light.internal=marker;
+ site.internal=marker;
+ const burrata=menu.items.find(item=>item.id==='burrata');
+ burrata.aliases=['Burrata di prova'];
+ burrata.internal=marker;
+ burrata.ingredients[0].internal=marker;
+ burrata.variants[0].internal=marker;
+ menu.fixedMenus[0].courses[0].internal=marker;
+ menu.items.find(item=>item.id==='tartare').status='suspended';
+ fs.writeFileSync(path.join(folder,'config/site.json'),JSON.stringify(site));
+ fs.writeFileSync(path.join(folder,'config/menu.json'),JSON.stringify(menu));
+ const custom=path.join(folder,'assets/custom');
+ fs.mkdirSync(custom);
+ fs.writeFileSync(path.join(custom,'internal.txt'),marker);
+ const result=run(folder);
+ assert.equal(result.status,0,result.stderr);
+ const dist=path.join(folder,'dist');
+ for(const name of ['assets/internal.txt','assets/tartare.webp','assets/tartare-480.webp']){
+  assert.equal(fs.existsSync(path.join(dist,name)),false,name);
+ }
+ const manifest=JSON.parse(fs.readFileSync(path.join(dist,'asset-manifest.json'),'utf8'));
+ assert.ok(!fs.readFileSync(path.join(dist,manifest.css),'utf8').includes(marker));
+ for(const file of ['index.html','embed.html','menu/index.html','menu/en/index.html','menu/module.html','menu/en/module.html']){
+  const html=fs.readFileSync(path.join(dist,file),'utf8');
+  assert.ok(!html.includes(marker),file);
+  const payload=JSON.parse(html.match(/<script type="application\/json" data-lume-payload>(.*?)<\/script>/)[1]);
+  assert.deepEqual(C.validate(payload.site,payload.menu),[],file);
+  assert.deepEqual(Object.keys(payload.strings),[payload.lang]);
+  const item=payload.menu.items.find(item=>item.id==='burrata');
+  assert.deepEqual(item.aliases,['Burrata di prova']);
+  assert.equal(Object.hasOwn(item,'translationsReviewed'),false);
+  assert.equal(payload.menu.items.find(item=>item.id==='tartare').image,undefined);
+  assert.equal(payload.site.restaurant.address.streetAddress,'Via di Prova 1');
+ }
+});
+
+test('build refuses a live writer and automatically recovers an interrupted publication',t=>{
+ const folder=tempProject();
+ t.after(()=>fs.rmSync(folder,{recursive:true,force:true}));
+ const file=name=>path.join(folder,name);
+ const original=fs.readFileSync(file('dist/assets/menu-qr.svg'));
+ fs.mkdirSync(file('.dist-lock'));
+ const liveClaim=file('.dist-lock/'+process.pid+'-.dist-build-live');
+ fs.writeFileSync(liveClaim,'');
+ const blocked=run(folder);
+ assert.equal(blocked.status,1);
+ assert.match(blocked.stderr,/Build già in corso/);
+ assert.deepEqual(fs.readFileSync(file('dist/assets/menu-qr.svg')),original);
+ fs.rmSync(liveClaim);
+
+ fs.writeFileSync(file('interrupt.cjs'),`
+  const fs=require('node:fs'),path=require('node:path');
+  const rename=fs.renameSync;
+  fs.renameSync=(source,target)=>{
+   rename(source,target);
+   if(path.basename(target)==='.dist-previous')process.exit(73);
+  };
+ `);
+ const crash=spawnSync(process.execPath,['--require','./interrupt.cjs','scripts/build.mjs','--skip-assets'],{cwd:folder,encoding:'utf8'});
+ assert.equal(crash.status,73,crash.stderr);
+ assert.equal(fs.existsSync(file('dist')),false);
+ assert.deepEqual(fs.readFileSync(file('.dist-previous/assets/menu-qr.svg')),original);
+ const resumed=run(folder);
+ assert.equal(resumed.status,0,resumed.stderr);
+ assert.match(resumed.stdout,/Ripristinata la distribuzione precedente/);
+ assert.deepEqual(fs.readFileSync(file('dist/assets/menu-qr.svg')),original);
+ assert.equal(fs.existsSync(file('.dist-previous')),false);
+ assert.deepEqual(fs.readdirSync(file('.dist-lock')),[]);
+ assert.equal(fs.readdirSync(folder).some(name=>name.startsWith('.dist-build-')),false);
 });
 
 test('static catalog and print are independent of build time when unavailable items are hidden',async t=>{

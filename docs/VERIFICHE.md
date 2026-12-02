@@ -1,6 +1,6 @@
 # Verifiche della versione 2.0.2
 
-I 56 test automatici passano. Coprono il modello dati, il rendering della carta, la generazione, i comandi di aggiornamento e le interazioni DOM. Le prove DOM usano jsdom e simulano le API del browser. Il collaudo locale in Chromium a 320, 390 e 1440 px ha verificato i nomi dei controlli Allergeni e Filtri, il focus dopo il reset e il cambio di orario, il cambio lingua dalla modalità tavolo e la consultazione da tastiera senza JavaScript.
+I 68 test automatici passano, di cui 45 per dati, rendering, build e comandi di aggiornamento e 23 per interazioni DOM. Il collaudo locale in Chromium ha coperto viewport da 320, 390, 768 e 1440 px, modalità tavolo, cambio lingua, navigazione da tastiera e consultazione senza JavaScript.
 
 | Area | Risultato controllato |
 | --- | --- |
@@ -8,9 +8,9 @@ I 56 test automatici passano. Coprono il modello dati, il rendering della carta,
 | Prezzi | Numeri finiti, non negativi e al massimo due decimali; testi con virgola bloccati nel JSON e convertiti nell'importazione CSV. |
 | Filtri | Regola condivisa per navigazione e selettore della ricerca; passaggio dai vegani ai vini senza filtro nascosto. Chip rimovibili e ripristino completi. |
 | Vini | Sei vini dimostrativi fino a 8 € al calice e nessuno fino a 8 € a bottiglia. I vini senza prezzo al calice non passano un limite al calice. |
-| Focus e finestre | Controlli di categoria/tipologia non ricreati; focus mantenuto. X della scheda fuori dal contenitore scorrevole. Chiusura e Indietro ripristinano il contesto di lettura. |
+| Focus e finestre | La barra categorie sposta il focus sulla voce raggiunta da tastiera. Escape e Indietro ripristinano il comando di apertura. Dopo la navigazione fra dettagli, Indietro recupera focus e scorrimento. |
 | Navigazione | Collegamenti a piatti/categorie, parametri validati, elenco di tutte le categorie, scorrimento delle portate senza selezionarle e comandi da tastiera. |
-| Ricerca | Ordine globale effettivo nelle schede per pertinenza, prezzo e nome; categoria visibile nei risultati e ripristino delle sezioni. Cambiare un filtro prima della fine della digitazione non perde la query. Testo HTML non viene eseguito. |
+| Ricerca | Ordine globale per pertinenza, prezzo e nome. Il campo conserva lo spazio durante una pausa tra due parole. Ricerca ed esclusioni restano nel frammento anche dopo un cambio lingua. Il collegamento copiato contiene solo il piatto. |
 | Nomi alternativi | Sinonimi IT e EN cercabili in entrambe le lingue, precedenza al nome ufficiale, ricerca senza accenti e tolleranza agli errori. Collegamenti `?dish=` con alias sotto i pulsanti; elenchi precedenti compatibili ed errori di configurazione segnalati. |
 | Calendari | Fuso del locale, fasce oltre mezzanotte, giorno iniziale, date, disponibilità delle portate e numero delle alternative. |
 | Aggiornamento degli orari | Timer al cambio di minuto; apertura e chiusura del servizio simulate; rientro da scheda nascosta e ripristino della pagina. Dettagli aperti mantengono focus e posizione. Il riquadro in evidenza si ripristina quando il piatto torna disponibile. |
@@ -21,8 +21,8 @@ I 56 test automatici passano. Coprono il modello dati, il rendering della carta,
 | Testo e lingue | 27 voci nell'HTML iniziale in entrambe le lingue, ingredienti e legenda leggibili senza JS; interfaccia inglese e prezzi localizzati. |
 | Contrasti | Coppie principali testo/carta, superficie e sfondo tenue, nei due temi, tutte almeno 4,5:1. Questo non certifica ogni stato dell'interfaccia. |
 | Tema/preferiti | Chiaro/scuro, ritorno ad Automatico, preferiti locali, rimozione e cancellazione dei dati del dispositivo. |
-| Generazione | Un errore mantiene l'ultimo `dist` valido. Link, asset e metadati sono coerenti. Le regole di cache annuale riguardano i due bundle con hash. |
-| Importazione | Anteprima CSV, verifica esplicita degli allergeni modificati e ripristino dei due file originali dopo un errore simulato sulla seconda sostituzione. |
+| Generazione | Verificati recupero dopo una build interrotta, rilevamento in CI di un `dist` obsoleto e rifiuto dei nomi riservati per gli asset. PDF demo e moduli espongono la direttiva `noindex` nelle regole HTTP generate. |
+| Importazione | Una ricetta modificata richiede la nuova conferma degli allergeni, anche quando il CSV esportato contiene già `verified`. Provati il round trip in inglese e il ripristino da backup con JSON attivi corrotti e rollback simulato. |
 | Stampa | Due build durante e fuori servizio producono file identici a parità di configurazione. HTML e PDF IT/EN includono orari, esauriti dichiarati e ingredienti delle opzioni quando presenti. |
 | PDF e QR | Il QR di demo e quello con percorso personalizzato sono stati decodificati da PNG, SVG e PDF A5 e coincidono con il manifest. La scansione su supporto stampato resta da provare. |
 
@@ -32,7 +32,7 @@ Gli otto casi principali di regressione dell'analisi sono coperti dal nuovo flus
 
 Le foto delle schede a 480 px occupano circa 26–32 kB ciascuna, contro circa 212–241 kB per gli originali della demo. La versione principale usa srcset per scegliere una dimensione maggiore quando serve; queste misure non rappresentano il trasferimento di una visita.
 
-L'HTML iniziale della carta pesa circa 189–191 kB, il CSS 33 kB e JavaScript 75 kB prima della compressione. Il peso trasferito dipende anche dalle regole di compressione e cache dell'hosting. I tempi della ricerca su 300 voci misurati nella suite Node descrivono il solo test locale.
+L'HTML iniziale della carta pesa circa 183–185 kB, il CSS 34 kB e JavaScript 78 kB prima della compressione. Il peso trasferito dipende anche dalle regole di compressione e cache dell'hosting. I tempi della ricerca su 300 voci misurati nella suite Node descrivono il solo test locale.
 
 ## Collaudo sul dominio del cliente
 

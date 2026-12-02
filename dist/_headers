@@ -1,6 +1,6 @@
 /*
   X-Content-Type-Options: nosniff
-  Referrer-Policy: strict-origin-when-cross-origin
+  Referrer-Policy: strict-origin
 /asset-manifest.json
   Cache-Control: no-cache
 /assets/burrata-1536.webp
@@ -13,14 +13,16 @@
   Cache-Control: no-cache
 /assets/favicon.svg
   Cache-Control: no-cache
-/assets/menu-0c83a8db02d1.css
-  Cache-Control: public, max-age=31536000, immutable
-/assets/menu-2208a91b31a6.js
+/assets/menu-1e1bf431e7a5.css
   Cache-Control: public, max-age=31536000, immutable
 /assets/menu-en.pdf
   Cache-Control: no-cache
+  X-Robots-Tag: noindex
+/assets/menu-fe395ee51b9d.js
+  Cache-Control: public, max-age=31536000, immutable
 /assets/menu-it.pdf
   Cache-Control: no-cache
+  X-Robots-Tag: noindex
 /assets/menu-qr.png
   Cache-Control: no-cache
 /assets/menu-qr.svg
@@ -37,6 +39,7 @@
   Cache-Control: no-cache
 /assets/supporto-qr.pdf
   Cache-Control: no-cache
+  X-Robots-Tag: noindex
 /assets/tartare-1536.webp
   Cache-Control: no-cache
 /assets/tartare-480.webp
@@ -59,6 +62,7 @@
   Cache-Control: no-cache
 /menu/en/module.html
   Cache-Control: no-cache
+  X-Robots-Tag: noindex
 /menu/en/print/index.html
   Cache-Control: no-cache
 /menu/en/print/
@@ -73,6 +77,7 @@
   Cache-Control: no-cache
 /menu/module.html
   Cache-Control: no-cache
+  X-Robots-Tag: noindex
 /menu/print/index.html
   Cache-Control: no-cache
 /menu/print/
