@@ -6,7 +6,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "build:content": "node scripts/build.mjs --skip-assets",
-    "test": "node --test tests/core.cjs tests/view.cjs tests/build.cjs",
+    "test": "node --test tests/core.cjs tests/view.cjs tests/build.cjs tests/data.cjs",
     "test:dom": "node --test tests/dom.cjs tests/regressions.cjs"
   },
   "devDependencies": {

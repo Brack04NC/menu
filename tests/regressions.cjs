@@ -38,6 +38,78 @@ test('minute boundary refreshes set-menu cards and an open detail without losing
   clock.advance(2*60*60*1000);assert.ok($('#lm-dish-dialog .lm-status').textContent.includes('Fuori orario'));assert.equal(scroll.scrollTop,180);assert.equal(w.document.activeElement.dataset.action,'share');
  }finally{dom.window.close();}
 });
+
+test('reset and availability refresh keep keyboard focus in the reading flow',async()=>{
+ const {dom,w,$,clock}=await load('it','',{now:'2026-11-27T11:29:50Z'});
+ try{
+  $('[data-diet="vegan"]').click();
+  const reset=$('.lm-active-filters [data-action="reset"]');
+  reset.focus();reset.click();
+  assert.equal(w.document.activeElement,$('[data-action="search-filters"]'));
+  const selector='[data-item="burrata"] .lm-detail-link',detail=$(selector);
+  detail.focus();
+  assert.ok($('[data-item="menu-pranzo"] .lm-status'));
+  clock.advance(12000);
+  assert.equal($('[data-item="menu-pranzo"] .lm-status'),null);
+  assert.notEqual($(selector),detail);
+  assert.equal(w.document.activeElement,$(selector));
+ }finally{dom.window.close();}
+});
+
+test('a card hidden at the end of its schedule returns keyboard focus to filters',async()=>{
+ const {dom,w,$,clock}=await load('it','',{now:'2026-11-27T13:29:50Z',mutate:payload=>{payload.site.features.showUnavailable=false;}});
+ try{
+  $('[data-item="menu-pranzo"] .lm-detail-link').focus();
+  clock.advance(12000);
+  assert.equal($('[data-item="menu-pranzo"]'),null);
+  assert.equal(w.document.activeElement,$('[data-action="search-filters"]'));
+ }finally{dom.window.close();}
+});
+
+test('language navigation retains table mode and supported filter state',async()=>{
+ const {dom,w,$}=await load('en','?mode=table&category=vini&wine=white&basis=glass&max=12.9&available=1&sort=price-asc&exclude=7&unrelated=1');
+ try{
+  assert.ok($('#lume-menu').classList.contains('lm-compact'));
+  const other=new URL($('[data-language="it"]').href),active=new URL($('[data-language="en"]').href),brand=new URL($('.lm-brand').href);
+  assert.equal(other.pathname,'/menu/');
+  assert.equal(active.pathname,'/menu/en/');
+  assert.equal(brand.pathname,'/menu/en/');
+  assert.equal(brand.searchParams.get('mode'),'table');
+  assert.deepEqual(Object.fromEntries(other.searchParams),{mode:'table',category:'vini',wine:'white',basis:'glass',max:'12.9',sort:'price-asc',exclude:'7',available:'1'});
+  assert.equal(active.search,other.search);
+  assert.equal($('.lm-allergens-trigger').getAttribute('aria-label'),'Allergens');
+  assert.equal($('[data-action="search-filters"]').getAttribute('aria-label'),'Filters');
+  assert.equal($('[data-field="maxPrice"]').validity.valid,true);
+ }finally{dom.window.close();}
+});
+
+test('clearing device data removes the favorites filter from the URL used on reload',async()=>{
+ const {dom,w,$$,click}=await load('it','?favorites=1&mode=table');
+ let search;
+ try{
+  assert.equal($$('.lm-card').length,0);
+  click('[data-action="privacy"]');click('[data-action="clear-device"]');
+  assert.equal($$('.lm-card').length,27);
+  search=new URL(w.location.href).search;
+  assert.equal(search,'?mode=table');
+ }finally{dom.window.close();}
+ const reloaded=await load('it',search);
+ try{assert.equal(reloaded.$$('.lm-card').length,27);}finally{reloaded.dom.window.close();}
+});
+
+test('interactive printing includes scheduled entries hidden by runtime availability and restores the display',async()=>{
+ const {dom,w,$}=await load('it','',{now:'2026-11-27T11:29:50Z',mutate:payload=>{payload.site.features.showUnavailable=false;}});
+ try{
+  const first=$('.lm-card');
+  assert.equal($('[data-item="menu-pranzo"]'),null);
+  w.dispatchEvent(new w.Event('beforeprint'));
+  assert.ok($('[data-item="menu-pranzo"] .lm-fallback-details').open);
+  w.dispatchEvent(new w.Event('beforeprint'));
+  w.dispatchEvent(new w.Event('afterprint'));
+  assert.equal($('[data-item="menu-pranzo"]'),null);
+  assert.equal($('.lm-card'),first);
+ }finally{dom.window.close();}
+});
 test('hidden schedules restore the hero when service starts, and returning to the page refreshes availability',async()=>{
  const {dom,w,$,clock}=await load('it','',{now:beforeLunch,mutate:payload=>{payload.site.features.showUnavailable=false;payload.menu.items.find(i=>i.id==='tagliatelle').schedule=payload.menu.fixedMenus.find(i=>i.id==='menu-pranzo').schedule;}});try{
   assert.equal($('.lm-feature'),null);assert.equal($('.lm-card[data-item="tagliatelle"]'),null);

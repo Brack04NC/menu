@@ -7,7 +7,134 @@ function ratio(a,b){const values=[luminance(a),luminance(b)].sort((a,b)=>b-a);re
 test('all primary text roles have contrast >= 4.5 in both themes',()=>{for(const mode of ['light','dark']){const c=S.branding[mode];for(const [fg,bg] of [['ink','paper'],['ink','surface'],['ink','soft'],['muted','paper'],['muted','surface'],['muted','soft'],['accent','paper'],['accent','surface']]){const value=ratio(c[fg],c[bg]);assert.ok(value>=4.5,mode+' '+fg+'/'+bg+': '+value.toFixed(2));}}});
 test('static IT/EN documents contain the entire menu, metadata and working local asset references',()=>{const manifest=JSON.parse(fs.readFileSync(path.join(root,'dist/asset-manifest.json')));assert.ok(fs.existsSync(path.join(root,'dist',manifest.css)));assert.ok(fs.existsSync(path.join(root,'dist',manifest.js)));for(const [lang,file] of [['it','menu/index.html'],['en','menu/en/index.html']]){const html=fs.readFileSync(path.join(root,'dist',file),'utf8');assert.equal((html.match(/data-item=/g)||[]).length,27);for(const item of C.prepare(S,M,lang).items)assert.ok(html.includes(C.escape(item.name)));assert.ok(html.includes('application/ld+json'));assert.ok(html.includes('rel="canonical"'));assert.ok(html.includes('hreflang="en"'));assert.ok(html.includes('og:image'));assert.ok(html.includes('noindex,nofollow'));for(const [,url] of html.matchAll(/(?:src|href)="([^"?#]+)"/g)){if(/^(https?:|tel:|mailto:|#)/.test(url)||!(/\.(css|js|svg|webp|pdf)$/.test(url)))continue;assert.ok(fs.existsSync(path.resolve(root,'dist',path.dirname(file),url)),'Missing '+file+': '+url);}}});
 test('invalid data leaves the last valid dist unchanged',()=>{const folder=tempProject();try{const before=fs.readFileSync(path.join(folder,'dist/index.html')),m=structuredClone(M);delete m.items[0].allergens;fs.writeFileSync(path.join(folder,'config/menu.json'),JSON.stringify(m));const r=run(folder);assert.equal(r.status,1);assert.ok(r.stderr.includes('allergeni'));assert.deepEqual(fs.readFileSync(path.join(folder,'dist/index.html')),before);}finally{fs.rmSync(folder,{recursive:true,force:true});}});
-test('second restaurant, long name, no hero photo, custom route and public SEO need configuration changes only',()=>{const folder=tempProject();try{const name='La Terrazza delle Colline - Ristorante & Pizzeria',s=JSON.parse(JSON.stringify(S).replaceAll('Lume',name));s.restaurant.name=name;s.baseUrl='https://ristorante.example';s.menuPath='/carta/';s.isDemo=false;s.contentReviewed=true;s.seo.indexable=true;s.featured.id='risotto';fs.writeFileSync(path.join(folder,'config/site.json'),JSON.stringify(s));const r=run(folder);assert.equal(r.status,0,r.stderr);const html=fs.readFileSync(path.join(folder,'dist/carta/index.html'),'utf8');assert.ok(html.includes(C.escape(name)));assert.ok(html.includes('lm-feature-no-photo'));const hero=html.match(/<section class="lm-feature[\s\S]*?<\/section>/)[0];assert.ok(!hero.includes('<img'));assert.ok(!hero.includes('Pasta fresca'));assert.ok(html.includes('index,follow'));assert.ok(html.includes('https://ristorante.example/carta/'));assert.ok(fs.readFileSync(path.join(folder,'dist/sitemap.xml'),'utf8').includes('/carta/en/'));assert.ok(fs.readFileSync(path.join(folder,'dist/robots.txt'),'utf8').includes('Allow: /'));}finally{fs.rmSync(folder,{recursive:true,force:true});}});
+test('second restaurant, long name, no hero photo and public SEO need configuration changes only',()=>{const folder=tempProject();try{const name='La Terrazza delle Colline - Ristorante & Pizzeria',s=JSON.parse(JSON.stringify(S).replaceAll('Lume',name));s.restaurant.name=name;s.isDemo=false;s.contentReviewed=true;s.seo.indexable=true;s.featured.id='risotto';fs.writeFileSync(path.join(folder,'config/site.json'),JSON.stringify(s));const r=run(folder);assert.equal(r.status,0,r.stderr);const html=fs.readFileSync(path.join(folder,'dist/menu/index.html'),'utf8');assert.ok(html.includes(C.escape(name)));assert.ok(html.includes('lm-feature-no-photo'));const hero=html.match(/<section class="lm-feature[\s\S]*?<\/section>/)[0];assert.ok(!hero.includes('<img'));assert.ok(!hero.includes('Pasta fresca'));assert.ok(html.includes('index,follow'));assert.ok(html.includes(S.baseUrl+S.menuPath));assert.ok(fs.readFileSync(path.join(folder,'dist/sitemap.xml'),'utf8').includes('/menu/en/'));assert.ok(fs.readFileSync(path.join(folder,'dist/robots.txt'),'utf8').includes('Allow: /'));}finally{fs.rmSync(folder,{recursive:true,force:true});}});
 test('all DOM IDs are unique in initial markup; critical close control is outside the scroller',()=>{const html=V.root(C.prepare(S,M),T.it,{assetPrefix:'',languagePaths:{it:'menu/',en:'menu/en/'}});const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(x=>x[1]);assert.equal(ids.length,new Set(ids).size);assert.match(html,/<dialog id="lm-dish-dialog"[^>]*><button class="lm-close"[\s\S]*?<\/button><div class="lm-dish-scroll"/);});
 test('CSV export/import preserves rich existing data and malformed imports are blocked',()=>{const file=path.join(os.tmpdir(),'lume-csv-'+process.pid+'.csv');try{let r=spawnSync(process.execPath,['scripts/data.mjs','export-csv',file],{cwd:root,encoding:'utf8'});assert.equal(r.status,0);r=spawnSync(process.execPath,['scripts/data.mjs','import-csv',file],{cwd:root,encoding:'utf8'});assert.equal(r.status,0,r.stderr);assert.ok(r.stdout.includes('Anteprima valida'));fs.writeFileSync(file,'id;price;allergens;allergensStatus\nburrata;12,50;7;unknown\n');r=spawnSync(process.execPath,['scripts/data.mjs','import-csv',file],{cwd:root,encoding:'utf8'});assert.equal(r.status,1);assert.ok(r.stderr.includes('verificare'));}finally{fs.rmSync(file,{force:true});}});
 test('QR contains configured stable URL and print pages are complete with open ingredient details',()=>{const svg=fs.readFileSync(path.join(root,'dist/assets/menu-qr.svg'),'utf8');assert.ok(svg.includes(S.baseUrl+S.menuPath+'?mode=table'));for(const file of ['menu/print/index.html','menu/en/print/index.html']){const html=fs.readFileSync(path.join(root,'dist',file),'utf8');assert.equal((html.match(/data-item=/g)||[]).length,27);assert.ok(html.includes('<details open '));assert.ok(!html.includes('data-lume-payload'));}for(const file of ['menu-it.pdf','menu-en.pdf','supporto-qr.pdf'])assert.ok(fs.statSync(path.join(root,'dist/assets',file)).size>1000);});
+
+test('only the two hashed bundles are immutable and stable menu files are revalidated',t=>{
+ const folder=tempProject();
+ t.after(()=>fs.rmSync(folder,{recursive:true,force:true}));
+ const result=run(folder);
+ assert.equal(result.status,0,result.stderr);
+ const dist=path.join(folder,'dist');
+ const manifest=JSON.parse(fs.readFileSync(path.join(dist,'asset-manifest.json')));
+ const headers=fs.readFileSync(path.join(dist,'_headers'),'utf8');
+ const rules=new Map(Array.from(headers.matchAll(/^([^\s][^\n]*)\n  Cache-Control: (.*)$/gm),match=>[match[1],match[2]]));
+ assert.deepEqual([...rules].filter(([,policy])=>policy.includes('immutable')).map(([file])=>file).sort(),['/'+manifest.css,'/'+manifest.js].sort());
+ for(const file of ['menu-it.pdf','menu-en.pdf','menu-qr.png','menu-qr.svg','supporto-qr.pdf','social-preview.png']){
+  assert.equal(rules.get('/assets/'+file),'no-cache',file);
+ }
+ assert.equal(rules.get('/menu/'),'no-cache');
+ assert.equal(rules.get('/assets/menu-*'),undefined);
+ assert.doesNotMatch(headers,/\/\*\n(?:  [^\n]*\n)*  Cache-Control:/);
+ assert.match(fs.readFileSync(path.join(dist,'robots.txt'),'utf8'),/^Allow: \/$/m);
+ assert.doesNotMatch(fs.readFileSync(path.join(dist,'sitemap.xml'),'utf8'),/<loc>/);
+});
+
+test('generated routes, SEO and offer prices use the normalized origin and canonical menu',t=>{
+ const folder=tempProject();
+ t.after(()=>fs.rmSync(folder,{recursive:true,force:true}));
+ const site={...S,baseUrl:S.baseUrl+'/',isDemo:false,contentReviewed:true,seo:{...S.seo,indexable:true}};
+ fs.writeFileSync(path.join(folder,'config/site.json'),JSON.stringify(site));
+ const result=run(folder);
+ assert.equal(result.status,0,result.stderr);
+ const read=file=>fs.readFileSync(path.join(folder,'dist',file),'utf8');
+ const it=read('menu/index.html'),en=read('menu/en/index.html');
+ const canonical=S.baseUrl+S.menuPath;
+ for(const [lang,html] of [['it',it],['en',en]]){
+  assert.match(html,/<a class="lm-brand" href="\.\/"/);
+  assert.match(html,new RegExp('<a class="lm-lang" href="\\./" lang="'+lang+'" hreflang="'+lang+'" aria-current="page"'));
+  assert.ok(html.includes('hreflang="x-default" href="'+canonical+'"'));
+ }
+ assert.ok(en.includes('rel="canonical" href="'+canonical+'en/"'));
+ assert.ok(read('menu/en/module.html').includes('href="'+canonical+'en/print/"'));
+ assert.ok(read('embed.html').includes('content="noindex,follow"'));
+ assert.ok(read('menu/print/index.html').includes('content="noindex,follow"'));
+ assert.deepEqual(Array.from(read('sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g),match=>match[1]),[canonical,canonical+'en/']);
+ assert.doesNotMatch(read('robots.txt'),/Disallow:/);
+ const manifest=JSON.parse(read('asset-manifest.json'));
+ assert.deepEqual(manifest.canonical,{it:canonical,en:canonical+'en/'});
+ assert.equal(manifest.qrUrl,canonical+'?mode=table');
+ const structured=JSON.parse(it.match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1]);
+ const items=structured['@graph'][1].hasMenuSection.flatMap(section=>section.hasMenuItem);
+ for(const id of ['burrata','conero']){
+  const item=items.find(item=>item.url===canonical+'?dish='+id);
+  const source=M.items.find(item=>item.id===id);
+  const variants=source.variants?.map(option=>option.price)||[source.glassPrice];
+  assert.deepEqual(item.offers.map(offer=>offer.price),[source.price,...variants]);
+  assert.ok(item.offers.every(offer=>offer['@type']==='Offer'&&offer.priceCurrency==='EUR'&&offer.name));
+ }
+});
+
+test('content build refuses a different QR destination while retaining the previous output',t=>{
+ const folder=tempProject();
+ t.after(()=>fs.rmSync(folder,{recursive:true,force:true}));
+ const manifest=path.join(folder,'dist/asset-manifest.json');
+ const before=fs.readFileSync(manifest);
+ const qrFile=path.join(folder,'dist/assets/menu-qr.svg');
+ const previousQr=fs.readFileSync(qrFile);
+ const site={...S,baseUrl:'https://ristorante.example/',menuPath:'/speciale/carta/'};
+ fs.writeFileSync(path.join(folder,'config/site.json'),JSON.stringify(site));
+ const result=run(folder);
+ assert.equal(result.status,1);
+ assert.match(result.stderr,/destinazione del QR è cambiata.*build completa/);
+ assert.deepEqual(fs.readFileSync(manifest),before);
+ assert.deepEqual(fs.readFileSync(qrFile),previousQr);
+ assert.equal(fs.existsSync(path.join(folder,'dist/speciale/carta/index.html')),false);
+});
+
+test('content build keeps current nested custom assets and missing references preserve the last valid output',t=>{
+ const folder=tempProject();
+ t.after(()=>fs.rmSync(folder,{recursive:true,force:true}));
+ const write=(file,value)=>{
+  const target=path.join(folder,file);
+  fs.mkdirSync(path.dirname(target),{recursive:true});
+  fs.writeFileSync(target,value);
+ };
+ const read=file=>fs.readFileSync(path.join(folder,'dist',file),'utf8');
+ const logo='assets/loghi/logo.svg',socialImage='assets/loghi/condivisione.png';
+ const site={...S,restaurant:{...S.restaurant,logo},seo:{...S.seo,image:socialImage}};
+ write('assets/custom/loghi/logo.svg','<svg><title>Lume nuovo</title></svg>');
+ write('assets/custom/loghi/condivisione.png',fs.readFileSync(path.join(root,'dist/assets/social-preview.png')));
+ write('dist/assets/loghi/logo.svg','<svg><title>Lume precedente</title></svg>');
+ write('config/site.json',JSON.stringify(site));
+ const valid=run(folder);
+ assert.equal(valid.status,0,valid.stderr);
+ const before=read('menu/index.html');
+ assert.ok(before.includes('../'+logo));
+ assert.ok(before.includes(S.baseUrl+'/'+socialImage));
+ assert.ok(read(logo).includes('Lume nuovo'));
+
+ fs.rmSync(path.join(folder,'assets/custom/loghi/condivisione.png'));
+ const missingSocial=run(folder);
+ assert.equal(missingSocial.status,1);
+ assert.ok(missingSocial.stderr.includes(socialImage));
+ assert.equal(read('menu/index.html'),before);
+ assert.ok(fs.existsSync(path.join(folder,'dist',socialImage)));
+
+ write('assets/custom/loghi/condivisione.png',fs.readFileSync(path.join(root,'dist/assets/social-preview.png')));
+ const missingPhoto='assets/burrata-480.webp';
+ fs.rmSync(path.join(folder,'dist',missingPhoto));
+ const missingVariant=run(folder);
+ assert.equal(missingVariant.status,1);
+ assert.ok(missingVariant.stderr.includes(missingPhoto));
+ assert.equal(read('menu/index.html'),before);
+});
+
+test('static catalog and print are independent of build time when unavailable items are hidden',async t=>{
+ const {build}=await import('../scripts/build.mjs'),folder=tempProject();
+ t.after(()=>fs.rmSync(folder,{recursive:true,force:true}));
+ const site={...S,features:{...S.features,showUnavailable:false}};
+ fs.writeFileSync(path.join(folder,'config/site.json'),JSON.stringify(site));
+ const documents=['menu/index.html','menu/en/index.html','menu/print/index.html','menu/en/print/index.html'];
+ const read=()=>documents.map(file=>fs.readFileSync(path.join(folder,'dist',file),'utf8'));
+ build({root:folder,skipAssets:true,now:new Date('2026-10-06T11:00:00Z')});
+ const duringLunch=read();
+ build({root:folder,skipAssets:true,now:new Date('2026-10-06T15:00:00Z')});
+ assert.deepEqual(read(),duringLunch);
+ for(const html of duringLunch){
+  assert.match(html,/data-item="menu-pranzo"/);
+  assert.doesNotMatch(html,/class="lm-badge lm-status"[^>]*>.*(?:Fuori orario|Outside service hours)/);
+ }
+});

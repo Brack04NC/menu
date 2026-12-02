@@ -33,3 +33,10 @@
 #lume-menu .lm-alias-lang{flex:0 0 1.6em;font-size:.75rem;font-weight:600}
 #lume-menu.lm-print .lm-dish-aliases{display:none}
 @media print{#lume-menu .lm-dish-aliases{display:none}}
+
+#lume-menu.lm-enhanced .lm-static-only{display:none}
+#lume-menu #lm-legend-summary{scroll-margin-top:70px}
+@media print{
+ #lume-menu.lm-enhanced .lm-static-only{display:inline}
+ #lume-menu .lm-card-title h3 .js-only,#lume-menu .lm-empty{display:none!important}
+}

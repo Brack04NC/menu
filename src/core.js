@@ -18,66 +18,238 @@
   }
   const validDate=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&!Number.isNaN(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
   function validate(site,menu){
-    const errors=[];const list=v=>Array.isArray(v)?v:[];const need=(ok,msg)=>{if(!ok)errors.push(msg);};
-    const languages=Array.isArray(site?.languages)?site.languages:[];
-    const localized=(v,path)=>languages.forEach(lang=>need(v&&typeof v==='object'&&typeof v[lang]==='string'&&v[lang].trim(),path+': traduzione '+lang+' mancante'));
-    const aliasList=(v,path)=>need(Array.isArray(v)&&v.every(term=>typeof term==='string'&&normalize(term)),path+': usa un elenco di nomi alternativi non vuoti');
+    const errors=[];
+    const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+    const list=value=>Array.isArray(value)?value:[];
+    const need=(ok,path,message)=>{if(!ok)errors.push(path+': '+message);};
+    if(!object(site)||!object(menu)){
+      need(object(site),'site','oggetto richiesto');
+      need(object(menu),'menu','oggetto richiesto');
+      return errors;
+    }
+    const languages=list(site.languages).filter(lang=>lang==='it'||lang==='en');
+    function localized(value,path){
+      for(const lang of languages){
+        need(object(value)&&typeof value[lang]==='string'&&value[lang].trim(),path+'.'+lang,'traduzione '+lang+' mancante');
+      }
+    }
+    function ingredients(value,path){
+      need(Array.isArray(value),path,'elenco di ingredienti richiesto');
+      list(value).forEach((ingredient,index)=>localized(ingredient,path+'['+index+']'));
+    }
+    function aliasList(value,path){
+      need(Array.isArray(value)&&value.every(term=>typeof term==='string'&&normalize(term)),path,'usa un elenco di nomi alternativi non vuoti');
+    }
     function checkAliases(value,path){
       if(value==null)return;
       if(Array.isArray(value)){aliasList(value,path);return;}
-      if(typeof value!=='object'){need(false,path+': usa un oggetto con gli elenchi it ed en');return;}
+      if(!object(value)){need(false,path,'usa un oggetto con gli elenchi it ed en');return;}
       for(const [lang,terms] of Object.entries(value)){
         if(lang==='it'||lang==='en')aliasList(terms,path+'.'+lang);
-        else need(false,path+': lingue consentite it, en');
+        else need(false,path+'.'+lang,'lingue consentite it, en');
       }
     }
-    const amount=(v,path)=>need(typeof v==='number'&&Number.isFinite(v)&&v>=0&&Math.abs(v*100-Math.round(v*100))<1e-6,path+': prezzo non valido (usa un numero, es. 12.50)');
-    const asset=(v,path)=>{if(v!=null)need(typeof v==='string'&&/^assets\/[a-zA-Z0-9_./-]+$/.test(v)&&!v.includes('..'),path+': percorso immagine non valido');};
-    need(site?.schemaVersion===2&&menu?.schemaVersion===2,'schemaVersion deve essere 2');
-    need(languages.length>0&&languages.every(l=>['it','en'].includes(l))&&new Set(languages).size===languages.length,'Lingue consentite: it, en');
-    need(languages.includes(site?.defaultLanguage),'Lingua predefinita non abilitata');
-    need(typeof site?.restaurant?.name==='string'&&site.restaurant.name.trim(),'Nome ristorante mancante');
-    try{new Intl.DateTimeFormat('en',{timeZone:site.restaurant.timezone}).format();}catch(_){errors.push('Fuso orario non valido');}
-    try{const url=new URL(site.baseUrl);need(url.protocol==='https:'&&url.origin===site.baseUrl.replace(/\/$/,''),'baseUrl deve essere un dominio HTTPS senza percorso');}catch(_){errors.push('baseUrl non valido');}
-    need(typeof site?.menuPath==='string'&&/^\/[a-zA-Z0-9_/-]+\/$/.test(site.menuPath)&&!site.menuPath.includes('..'),'menuPath deve essere un percorso, es. /menu/');
-    need(validDate(site?.updatedAt),'updatedAt deve essere una data valida YYYY-MM-DD');
-    need(typeof site?.isDemo==='boolean','isDemo deve essere true o false');
-    need(!site?.isDemo?site.contentReviewed===true:true,'Per un locale reale imposta contentReviewed:true dopo la verifica');
-    need(!(site?.isDemo&&site?.seo?.indexable),'La demo non può essere indicizzabile: imposta seo.indexable:false');
-    for(const field of ['tagline','location','description','hours','closed'])localized(site?.restaurant?.[field],'restaurant.'+field);
-    amount(site?.restaurant?.coverCharge,'restaurant.coverCharge');
-    need(typeof site?.restaurant?.currency==='string'&&/^[A-Z]{3}$/.test(site.restaurant.currency),'Valuta non valida');
-    try{new Intl.NumberFormat('it',{style:'currency',currency:site.restaurant.currency});}catch(_){errors.push('Valuta non supportata');}
-    for(const field of ['landingUrl','reservationUrl','mapsUrl']){const v=site?.restaurant?.[field];if(v!=null)try{const u=new URL(v,site.baseUrl);need(u.protocol==='https:','restaurant.'+field+': URL HTTPS richiesto');}catch(_){errors.push('restaurant.'+field+': URL non valido');}}
-    if(site?.restaurant?.phone!=null)need(/^\+?[0-9 ()-]{5,25}$/.test(site.restaurant.phone),'Telefono non valido');
-    if(site?.restaurant?.email!=null)need(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(site.restaurant.email),'Email non valida');
-    asset(site?.restaurant?.logo,'restaurant.logo');
-    for(const field of ['title','description'])localized(site?.seo?.[field],'seo.'+field);
-    for(const field of ['intro','subtitle','sideNote','ending','endingSub'])localized(site?.editorial?.[field],'editorial.'+field);
-    localized(site?.privacy?.notice,'privacy.notice');
-    if(site?.privacy?.policyUrl!=null)try{need(new URL(site.privacy.policyUrl,site.baseUrl).protocol==='https:','URL informativa non valido');}catch(_){errors.push('URL informativa non valido');}
-    for(const theme of ['light','dark'])for(const key of ['paper','surface','ink','muted','accent','line','soft'])need(/^#[0-9a-f]{6}$/i.test(site?.branding?.[theme]?.[key]),'branding.'+theme+'.'+key+': colore hex richiesto');
-    const categories=Array.isArray(menu?.categories)?menu.categories:[];
-    const allergenList=Array.isArray(menu?.allergens)?menu.allergens:[];
-    const items=Array.isArray(menu?.items)?menu.items:[];
-    const fixed=Array.isArray(menu?.fixedMenus)?menu.fixedMenus:[];
-    need(categories.length>0&&items.length>0,'Categorie e piatti sono obbligatori');
-    const categoryIds=new Set();const itemIds=new Set();const allergyIds=new Set();
-    const id=(v,path,set)=>{need(typeof v==='string'&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v),path+': identificativo non valido');need(!set.has(v),path+': identificativo duplicato '+v);set.add(v);};
-    categories.forEach((c,i)=>{if(!c||typeof c!=='object'){errors.push('Categoria non valida');return;}id(c.id,'categorie['+i+']',categoryIds);need(['food','wine','drink','fixed'].includes(c.type),'Tipo categoria non valido: '+c.id);localized(c.name,c.id+'.name');localized(c.subtitle,c.id+'.subtitle');need(['cards','list'].includes(c.layout),'Layout categoria non valido');});
-    allergenList.forEach(a=>{if(!a||typeof a!=='object'){errors.push('Allergene non valido');return;}need(Number.isInteger(a.id)&&a.id>=1&&a.id<=14&&!allergyIds.has(a.id),'Identificativo allergene non valido o duplicato');allergyIds.add(a.id);localized(a.name,'allergene '+a.id);localized(a.description,'descrizione allergene '+a.id);});
-    need(allergyIds.size===14,'La legenda deve comprendere i 14 gruppi di allergeni');
-    const allergy=(entry,path)=>{need(entry.allergensStatus==='verified',path+': allergeni da verificare');need(Array.isArray(entry.allergens),path+': elenco allergeni mancante');if(Array.isArray(entry.allergens)){need(entry.allergens.every(a=>Number.isInteger(a)&&allergyIds.has(a)),path+': identificativo allergene sconosciuto o formato errato');need(new Set(entry.allergens).size===entry.allergens.length,path+': allergeni duplicati');}};
-    const schedule=(v,path)=>{if(!v)return;need(typeof v==='object'&&!Array.isArray(v),path+': calendario non valido');if(v.days!=null)need(Array.isArray(v.days)&&v.days.length>0&&v.days.every(d=>Number.isInteger(d)&&d>=1&&d<=7),path+': giorni da 1 (lunedì) a 7');for(const k of ['from','until'])if(v[k]!=null)need(validDate(v[k]),path+'.'+k+': data non valida');if(validDate(v.from)&&validDate(v.until))need(v.from<=v.until,path+': intervallo di date invertito');if(v.times!=null)need(Array.isArray(v.times)&&v.times.length>0&&v.times.every(t=>t&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t.start)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t.end)&&t.start!==t.end),path+': fasce orarie non valide');};
-    const common=(entry,path)=>{localized(entry.name,path+'.name');localized(entry.description,path+'.description');checkAliases(entry.aliases,path+'.aliases');amount(entry.price,path+'.price');need(['available','sold-out','suspended','seasonal'].includes(entry.status),path+': stato non valido');schedule(entry.schedule,path+'.schedule');if(entry.minPeople!=null)need(Number.isInteger(entry.minPeople)&&entry.minPeople>0,path+': minimo persone non valido');if(entry.reservationRequired!=null)need(typeof entry.reservationRequired==='boolean',path+': prenotazione non valida');if(entry.audience!=null)need(['all','children'].includes(entry.audience),path+': destinatari non validi');if(entry.diet!=null)need(['vegetarian','vegan'].includes(entry.diet),path+': preferenza alimentare non valida');if(entry.badges!=null)need(Array.isArray(entry.badges)&&entry.badges.every(b=>['house','recommended','popular'].includes(b)),path+': badge sconosciuto');};
-    items.forEach((entry,index)=>{if(!entry||typeof entry!=='object'){errors.push('Voce non valida');return;}const path='piatto '+(entry.id??index);id(entry.id,path,itemIds);common(entry,path);const c=categories.find(c=>c?.id===entry.category);need(Boolean(c)&&c.type===entry.kind&&c.type!=='fixed',path+': categoria o tipo non valido');allergy(entry,path);need(Array.isArray(entry.ingredients),path+': ingredienti mancanti');list(entry.ingredients).forEach((x,i)=>localized(x,path+'.ingredienti['+i+']'));asset(entry.image,path+'.image');need(['portion','bottle','person','100g','kg'].includes(entry.priceUnit),path+': unità prezzo non valida');if(entry.glassPrice!=null)amount(entry.glassPrice,path+'.glassPrice');if(entry.kind==='wine'){need(['red','white','sparkling','rose'].includes(entry.wineType),path+': tipo vino non valido');localized(entry.producer,path+'.producer');need(typeof entry.volume==='string'&&entry.volume.trim(),path+': formato bottiglia mancante');if(entry.pairing)localized(entry.pairing,path+'.pairing');}
-      for(const key of ['variants','supplements']){const options=entry[key];if(options!=null){need(Array.isArray(options),path+'.'+key+': elenco richiesto');const ids=new Set();if(Array.isArray(options))options.forEach(o=>{if(!o||typeof o!=='object'){errors.push(path+': opzione non valida');return;}id(o.id,path+'.'+key,ids);localized(o.label,path+'.'+key+'.label');amount(o.price,path+'.'+key+'.price');allergy(o,path+'.'+key+'.'+o.id);list(o.ingredients).forEach(x=>localized(x,path+'.'+key+'.ingredients'));});}}
+    const amount=(value,path)=>need(typeof value==='number'&&Number.isFinite(value)&&value>=0&&Math.abs(value*100-Math.round(value*100))<1e-6,path,'prezzo non valido (usa un numero, es. 12.50)');
+    function asset(value,path,pattern){
+      if(value!=null)need(typeof value==='string'&&pattern.test(value)&&!value.includes('..'),path,'percorso immagine non valido');
+    }
+    function https(value,path){
+      if(value==null)return;
+      try{need(typeof value==='string'&&value.trim()&&new URL(value,site.baseUrl).protocol==='https:',path,'URL HTTPS richiesto');}
+      catch(_){need(false,path,'URL non valido');}
+    }
+
+    need(site.schemaVersion===2,'site.schemaVersion','deve essere 2');
+    need(menu.schemaVersion===2,'menu.schemaVersion','deve essere 2');
+    need(languages.length>0&&languages.length===list(site.languages).length&&new Set(languages).size===languages.length,'site.languages','lingue consentite: it, en');
+    need(languages.includes(site.defaultLanguage),'site.defaultLanguage','lingua predefinita non abilitata');
+    const restaurant=site.restaurant;
+    need(object(restaurant),'site.restaurant','oggetto richiesto');
+    need(typeof restaurant?.name==='string'&&restaurant.name.trim(),'site.restaurant.name','nome ristorante mancante');
+    try{
+      need(typeof restaurant?.timezone==='string'&&restaurant.timezone.trim(),'site.restaurant.timezone','fuso orario richiesto');
+      new Intl.DateTimeFormat('en',{timeZone:restaurant?.timezone});
+    }catch(_){need(false,'site.restaurant.timezone','fuso orario non valido');}
+    try{
+      const url=new URL(site.baseUrl);
+      need(url.protocol==='https:'&&url.origin===site.baseUrl.replace(/\/$/,''),'site.baseUrl','baseUrl deve essere un dominio HTTPS senza percorso');
+    }catch(_){need(false,'site.baseUrl','baseUrl non valido');}
+    need(typeof site.menuPath==='string'&&/^\/(?:[a-zA-Z0-9_-]+\/)+$/.test(site.menuPath),'site.menuPath','usa un percorso come /menu/');
+    need(validDate(site.updatedAt),'site.updatedAt','updatedAt deve essere una data valida YYYY-MM-DD');
+    need(typeof site.isDemo==='boolean','site.isDemo','isDemo deve essere true o false');
+    need(site.isDemo!==false||site.contentReviewed===true,'site.contentReviewed','per un locale reale imposta contentReviewed:true dopo la verifica');
+    need(!(site.isDemo&&site.seo?.indexable),'site.seo.indexable','la demo non può essere indicizzabile: imposta seo.indexable:false');
+    for(const field of ['tagline','location','description','hours','closed'])localized(restaurant?.[field],'site.restaurant.'+field);
+    amount(restaurant?.coverCharge,'site.restaurant.coverCharge');
+    const currency=restaurant?.currency;
+    if(typeof currency==='string'&&/^[A-Z]{3}$/.test(currency)){
+      try{new Intl.NumberFormat('it',{style:'currency',currency});}catch(_){need(false,'site.restaurant.currency','valuta non supportata');}
+    }else need(false,'site.restaurant.currency','valuta non valida');
+    for(const field of ['landingUrl','reservationUrl','mapsUrl'])https(restaurant?.[field],'site.restaurant.'+field);
+    if(restaurant?.phone!=null)need(typeof restaurant.phone==='string'&&/^\+?[0-9 ()-]{5,25}$/.test(restaurant.phone),'site.restaurant.phone','telefono non valido');
+    if(restaurant?.email!=null)need(typeof restaurant.email==='string'&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(restaurant.email),'site.restaurant.email','email non valida');
+    asset(restaurant?.logo,'site.restaurant.logo',/^assets\/(?:[a-zA-Z0-9_.-]+\/)*[a-zA-Z0-9_.-]+$/);
+    for(const field of ['title','description'])localized(site.seo?.[field],'site.seo.'+field);
+    for(const field of ['intro','subtitle','sideNote','ending','endingSub'])localized(site.editorial?.[field],'site.editorial.'+field);
+    localized(site.privacy?.notice,'site.privacy.notice');
+    https(site.privacy?.policyUrl,'site.privacy.policyUrl');
+    for(const theme of ['light','dark']){
+      for(const key of ['paper','surface','ink','muted','accent','line','soft']){
+        need(/^#[0-9a-f]{6}$/i.test(site.branding?.[theme]?.[key]),'site.branding.'+theme+'.'+key,'colore hex richiesto');
+      }
+    }
+    need(['serif','sans'].includes(site.branding?.typography),'site.branding.typography','usa serif o sans');
+    need(object(site.features),'site.features','oggetto richiesto');
+    if(object(site.features)){
+      for(const key of ['featured','favorites','print','showUnavailable','compactQr']){
+        if(own(site.features,key))need(typeof site.features[key]==='boolean','site.features.'+key,'usa true o false');
+      }
+    }
+
+    const categories=list(menu.categories),allergenList=list(menu.allergens),items=list(menu.items),fixed=list(menu.fixedMenus);
+    need(categories.length>0,'menu.categories','elenco di categorie richiesto');
+    need(items.length>0,'menu.items','elenco di voci richiesto');
+    need(Array.isArray(menu.fixedMenus),'menu.fixedMenus','elenco richiesto, anche se vuoto');
+    const categoryIds=new Set(),itemIds=new Set(),allergyIds=new Set();
+    function id(value,path,set){
+      need(typeof value==='string'&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value),path,'identificativo non valido');
+      need(!set.has(value),path,'identificativo duplicato '+value);
+      set.add(value);
+    }
+    categories.forEach((category,index)=>{
+      const path='menu.categories['+index+']';
+      if(!object(category)){need(false,path,'categoria non valida');return;}
+      id(category.id,path+'.id',categoryIds);
+      need(['food','wine','drink','fixed'].includes(category.type),path+'.type','tipo categoria non valido');
+      localized(category.name,path+'.name');
+      localized(category.subtitle,path+'.subtitle');
+      need(['cards','list'].includes(category.layout),path+'.layout','layout categoria non valido');
     });
-    const byId=new Map(items.filter(Boolean).map(i=>[i.id,i]));
-    items.filter(Boolean).forEach(i=>list(i.pairingIds).forEach(ref=>need(byId.has(ref),'Abbinamento inesistente: '+ref)));
-    fixed.forEach((entry,index)=>{if(!entry||typeof entry!=='object'){errors.push('Menù fisso non valido');return;}const path='menù '+(entry.id??index);id(entry.id,path,itemIds);common(entry,path);need(entry.allergensStatus==='verified',path+': stato allergeni da verificare');need(Array.isArray(entry.courses)&&entry.courses.length>0,path+': portate mancanti');list(entry.courses).forEach(c=>{if(!c||typeof c!=='object'){errors.push(path+': portata non valida');return;}localized(c.label,path+'.portata');need(['all','choice'].includes(c.mode),path+': modalità portata non valida');need(Array.isArray(c.itemIds)&&c.itemIds.length>0&&c.itemIds.every(id=>byId.has(id)&&byId.get(id).kind==='food'),path+': riferimento portata mancante o non alimentare');if(c.mode==='choice')need(Number.isInteger(c.choose)&&c.choose>0&&c.choose<=list(c.itemIds).length,path+': numero di scelte non valido');});need(Array.isArray(entry.inclusions),path+': inclusioni mancanti');list(entry.inclusions).forEach(x=>{if(!x||typeof x!=='object'){errors.push(path+': inclusione non valida');return;}localized(x.name,path+'.inclusione');localized(x.description,path+'.inclusione.description');allergy(x,path+'.inclusione');need(Array.isArray(x.ingredients),path+': ingredienti inclusione mancanti');list(x.ingredients).forEach(v=>localized(v,path+'.inclusione.ingredients'));});if(entry.extraAllergens!=null)need(Array.isArray(entry.extraAllergens)&&entry.extraAllergens.every(x=>Number.isInteger(x)&&allergyIds.has(x)),path+': allergeni extra non validi');});
-    if(fixed.length)need(categories.some(c=>c?.type==='fixed'),'Categoria menù fissi mancante');
-    if(site?.features?.featured){need(byId.has(site?.featured?.id),'Piatto in evidenza inesistente');localized(site?.featured?.title,'featured.title');localized(site?.featured?.caption,'featured.caption');}
+    allergenList.forEach((allergen,index)=>{
+      const path='menu.allergens['+index+']';
+      if(!object(allergen)){need(false,path,'allergene non valido');return;}
+      need(Number.isInteger(allergen.id)&&allergen.id>=1&&allergen.id<=14&&!allergyIds.has(allergen.id),path+'.id','identificativo allergene non valido o duplicato');
+      allergyIds.add(allergen.id);
+      localized(allergen.name,path+'.name');
+      localized(allergen.description,path+'.description');
+    });
+    need(allergyIds.size===14,'menu.allergens','la legenda deve comprendere i 14 gruppi di allergeni');
+    function allergy(entry,path){
+      need(entry.allergensStatus==='verified',path+'.allergensStatus','allergeni da verificare');
+      need(Array.isArray(entry.allergens),path+'.allergens','elenco allergeni mancante');
+      if(Array.isArray(entry.allergens)){
+        need(entry.allergens.every(value=>Number.isInteger(value)&&allergyIds.has(value)),path+'.allergens','identificativo allergene sconosciuto o formato errato');
+        need(new Set(entry.allergens).size===entry.allergens.length,path+'.allergens','allergeni duplicati');
+      }
+    }
+    function checkSchedule(value,path){
+      if(value==null)return;
+      if(!object(value)){need(false,path,'calendario non valido');return;}
+      if(value.days!=null)need(Array.isArray(value.days)&&value.days.length>0&&value.days.every(day=>Number.isInteger(day)&&day>=1&&day<=7),path+'.days','giorni da 1 (lunedì) a 7');
+      for(const key of ['from','until']){
+        if(value[key]!=null)need(validDate(value[key]),path+'.'+key,'data non valida');
+      }
+      if(validDate(value.from)&&validDate(value.until))need(value.from<=value.until,path+'.until','intervallo di date invertito');
+      if(value.times!=null){
+        need(Array.isArray(value.times)&&value.times.length>0,path+'.times','elenco di fasce orarie richiesto');
+        const clock=/^([01]\d|2[0-3]):[0-5]\d$/;
+        list(value.times).forEach((time,index)=>{
+          const timePath=path+'.times['+index+']';
+          if(!object(time)){need(false,timePath,'fascia oraria non valida');return;}
+          need(typeof time.start==='string'&&clock.test(time.start),timePath+'.start','orario iniziale non valido');
+          need(typeof time.end==='string'&&clock.test(time.end)&&time.start!==time.end,timePath+'.end','orario finale non valido');
+        });
+      }
+    }
+    function common(entry,path){
+      localized(entry.name,path+'.name');
+      localized(entry.description,path+'.description');
+      checkAliases(entry.aliases,path+'.aliases');
+      amount(entry.price,path+'.price');
+      need(['available','sold-out','suspended','seasonal'].includes(entry.status),path+'.status','stato non valido');
+      checkSchedule(entry.schedule,path+'.schedule');
+      if(entry.minPeople!=null)need(Number.isInteger(entry.minPeople)&&entry.minPeople>0,path+'.minPeople','minimo persone non valido');
+      if(entry.reservationRequired!=null)need(typeof entry.reservationRequired==='boolean',path+'.reservationRequired','prenotazione non valida');
+      if(entry.audience!=null)need(['all','children'].includes(entry.audience),path+'.audience','destinatari non validi');
+      if(entry.diet!=null)need(['vegetarian','vegan'].includes(entry.diet),path+'.diet','preferenza alimentare non valida');
+      if(entry.badges!=null)need(Array.isArray(entry.badges)&&entry.badges.every(badge=>['house','recommended','popular'].includes(badge)),path+'.badges','badge sconosciuto');
+    }
+    const byId=new Map(items.filter(object).map(item=>[item.id,item]));
+    items.forEach((entry,index)=>{
+      const path='menu.items['+index+']';
+      if(!object(entry)){need(false,path,'voce non valida');return;}
+      id(entry.id,path+'.id',itemIds);
+      common(entry,path);
+      const category=categories.find(category=>category?.id===entry.category);
+      need(Boolean(category)&&category.type===entry.kind&&category.type!=='fixed',path+'.category','categoria o tipo non valido');
+      allergy(entry,path);
+      ingredients(entry.ingredients,path+'.ingredients');
+      asset(entry.image,path+'.image',/^assets\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.webp$/);
+      need(['portion','bottle','person','100g','kg'].includes(entry.priceUnit),path+'.priceUnit','unità prezzo non valida');
+      if(entry.glassPrice!=null)amount(entry.glassPrice,path+'.glassPrice');
+      if(entry.kind==='wine'){
+        need(['red','white','sparkling','rose'].includes(entry.wineType),path+'.wineType','tipo vino non valido');
+        localized(entry.producer,path+'.producer');
+        need(typeof entry.volume==='string'&&entry.volume.trim(),path+'.volume','formato bottiglia mancante');
+        if(entry.pairing!=null)localized(entry.pairing,path+'.pairing');
+      }
+      if(entry.pairingIds!=null){
+        need(Array.isArray(entry.pairingIds),path+'.pairingIds','elenco di abbinamenti richiesto');
+        list(entry.pairingIds).forEach((ref,refIndex)=>need(typeof ref==='string'&&byId.has(ref),path+'.pairingIds['+refIndex+']','abbinamento inesistente o non valido'));
+      }
+      for(const key of ['variants','supplements']){
+        const options=entry[key];
+        if(options==null)continue;
+        const optionPath=path+'.'+key,optionIds=new Set();
+        need(Array.isArray(options),optionPath,'elenco richiesto');
+        list(options).forEach((option,optionIndex)=>{
+          const path=optionPath+'['+optionIndex+']';
+          if(!object(option)){need(false,path,'opzione non valida');return;}
+          id(option.id,path+'.id',optionIds);
+          localized(option.label,path+'.label');
+          amount(option.price,path+'.price');
+          allergy(option,path);
+          if(option.ingredients!=null)ingredients(option.ingredients,path+'.ingredients');
+        });
+      }
+    });
+    fixed.forEach((entry,index)=>{
+      const path='menu.fixedMenus['+index+']';
+      if(!object(entry)){need(false,path,'menù fisso non valido');return;}
+      id(entry.id,path+'.id',itemIds);
+      common(entry,path);
+      localized(entry.availability,path+'.availability');
+      localized(entry.conditions,path+'.conditions');
+      need(entry.allergensStatus==='verified',path+'.allergensStatus','stato allergeni da verificare');
+      need(Array.isArray(entry.courses)&&entry.courses.length>0,path+'.courses','portate mancanti');
+      list(entry.courses).forEach((course,courseIndex)=>{
+        const path='menu.fixedMenus['+index+'].courses['+courseIndex+']';
+        if(!object(course)){need(false,path,'portata non valida');return;}
+        localized(course.label,path+'.label');
+        need(['all','choice'].includes(course.mode),path+'.mode','modalità portata non valida');
+        const refs=list(course.itemIds),unique=new Set(refs);
+        need(refs.length>0,path+'.itemIds','riferimenti alle portate mancanti');
+        refs.forEach((ref,refIndex)=>need(byId.get(ref)?.kind==='food',path+'.itemIds['+refIndex+']','riferimento portata mancante o non alimentare'));
+        need(unique.size===refs.length,path+'.itemIds','piatti duplicati nella stessa portata');
+        if(course.mode==='choice')need(Number.isInteger(course.choose)&&course.choose>0&&course.choose<=unique.size,path+'.choose','numero di scelte non valido');
+      });
+      need(Array.isArray(entry.inclusions),path+'.inclusions','inclusioni mancanti');
+      list(entry.inclusions).forEach((inclusion,inclusionIndex)=>{
+        const path='menu.fixedMenus['+index+'].inclusions['+inclusionIndex+']';
+        if(!object(inclusion)){need(false,path,'inclusione non valida');return;}
+        localized(inclusion.name,path+'.name');
+        localized(inclusion.description,path+'.description');
+        allergy(inclusion,path);
+        ingredients(inclusion.ingredients,path+'.ingredients');
+      });
+      if(entry.extraAllergens!=null)need(Array.isArray(entry.extraAllergens)&&entry.extraAllergens.every(value=>Number.isInteger(value)&&allergyIds.has(value)),path+'.extraAllergens','allergeni extra non validi');
+    });
+    if(fixed.length)need(categories.some(category=>category?.type==='fixed'),'menu.categories','categoria menù fissi mancante');
+    if(site.features?.featured){
+      need(byId.has(site.featured?.id),'site.featured.id','piatto in evidenza inesistente');
+      localized(site.featured?.title,'site.featured.title');
+      localized(site.featured?.caption,'site.featured.caption');
+    }
     return errors;
   }
   function localParts(date,timezone){const parts=new Intl.DateTimeFormat('en-GB',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',weekday:'short',hourCycle:'h23'}).formatToParts(date);const p=Object.fromEntries(parts.map(x=>[x.type,x.value]));return {date:p.year+'-'+p.month+'-'+p.day,day:{Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6,Sun:7}[p.weekday],minutes:Number(p.hour)*60+Number(p.minute)};}
@@ -90,17 +262,97 @@
       if(p.minutes>=a)return dayAllowed(p.day,p.date);
       const yesterday=new Date(p.date+'T12:00:00Z');yesterday.setUTCDate(yesterday.getUTCDate()-1);return p.minutes<b&&dayAllowed(p.day===1?7:p.day-1,yesterday.toISOString().slice(0,10));});
   }
-  function availability(entry,date,timezone){if(entry.status==='suspended')return 'suspended';if(entry.status==='sold-out')return 'sold-out';if(!inSchedule(entry.schedule,date,timezone))return entry.status==='seasonal'?'seasonal':'scheduled';return 'available';}
+  function availability(entry,date,timezone){
+    if(entry.status==='suspended'||entry.status==='sold-out')return entry.status;
+    if(!inSchedule(entry.schedule,date,timezone))return entry.status==='seasonal'?'seasonal':'scheduled';
+    return 'available';
+  }
+  function fixedAvailability(courses,state,courseState){
+    if(state!=='available')return state;
+    const missing=courses.some(course=>{
+      const available=course.items.filter(item=>courseState(item)==='available').length;
+      return available<(course.mode==='choice'?course.choose:course.items.length);
+    });
+    return missing?'unavailable':'available';
+  }
+  function declaredAvailability(entry){
+    return entry.status==='suspended'||entry.status==='sold-out'?entry.status:'available';
+  }
+  function scheduleDisplay(schedule,lang){
+    if(!schedule)return null;
+    const locale=lang==='it'?'it-IT':'en-GB';
+    // 1 January 2024 is a Monday, matching the schedule's weekday numbering.
+    const weekday=new Intl.DateTimeFormat(locale,{weekday:'long',timeZone:'UTC'});
+    const date=new Intl.DateTimeFormat(locale,{dateStyle:'medium',timeZone:'UTC'});
+    return {
+      days:[...new Set(schedule.days||[])].sort((a,b)=>a-b).map(day=>weekday.format(new Date(Date.UTC(2024,0,day)))).join(', '),
+      from:schedule.from?date.format(new Date(schedule.from+'T12:00:00Z')):'',
+      until:schedule.until?date.format(new Date(schedule.until+'T12:00:00Z')):'',
+      times:(schedule.times||[]).map(time=>time.start+'–'+time.end).join(', ')
+    };
+  }
   function isVisible(item,site){return Boolean(item)&&item.availabilityState!=='suspended'&&(site.features.showUnavailable||item.availabilityState==='available');}
   function prepare(site,menu,lang='it',date=new Date()){
-    const categories=menu.categories.map(c=>({...c,name:localize(c.name,lang),subtitle:localize(c.subtitle,lang)}));
-    const allergens=menu.allergens.map(a=>({...a,name:localize(a.name,lang),description:localize(a.description,lang)}));
-    const allergyIds=entry=>[...new Set([...(entry.allergens||[]),...(entry.variants||[]).flatMap(x=>x.allergens||[]),...(entry.supplements||[]).flatMap(x=>x.allergens||[])])].sort((a,b)=>a-b);
-    const items=menu.items.map(i=>({...i,name:localize(i.name,lang),description:localize(i.description,lang),ingredients:i.ingredients.map(x=>localize(x,lang)),note:localize(i.note,lang),badge:localize(i.badge,lang),producer:localize(i.producer,lang),pairing:localize(i.pairing,lang),variants:(i.variants||[]).map(x=>({...x,label:localize(x.label,lang),ingredients:(x.ingredients||[]).map(v=>localize(v,lang))})),supplements:(i.supplements||[]).map(x=>({...x,label:localize(x.label,lang),ingredients:(x.ingredients||[]).map(v=>localize(v,lang))})),allergens:allergyIds(i),availabilityState:availability(i,date,site.restaurant.timezone)}));
-    const byId=new Map(items.filter(Boolean).map(i=>[i.id,i]));
-    const fixedCategory=categories.find(c=>c.type==='fixed');
-    const fixed=menu.fixedMenus.map(m=>{const courses=m.courses.map(c=>({...c,label:localize(c.label,lang),items:c.itemIds.map(id=>byId.get(id))}));const inclusions=m.inclusions.map(x=>({...x,name:localize(x.name,lang),description:localize(x.description,lang),ingredients:x.ingredients.map(v=>localize(v,lang))}));const all=courses.flatMap(c=>c.items);let state=availability(m,date,site.restaurant.timezone);if(state==='available'&&courses.some(c=>c.mode==='choice'?c.items.filter(i=>i.availabilityState==='available').length<c.choose:c.items.some(i=>i.availabilityState!=='available')))state='unavailable';return {...m,kind:'fixed',category:fixedCategory?.id,name:localize(m.name,lang),description:localize(m.description,lang),availability:localize(m.availability,lang),conditions:localize(m.conditions,lang),priceUnit:'person',courses,inclusions,ingredients:[...new Set([...all.flatMap(i=>i.ingredients),...inclusions.flatMap(i=>i.ingredients)])],allergens:[...new Set([...all.flatMap(i=>i.allergens),...inclusions.flatMap(i=>i.allergens),...(m.extraAllergens||[])])].sort((a,b)=>a-b),courseCount:courses.reduce((n,c)=>n+(c.mode==='choice'?c.choose:c.items.length),0),availabilityState:state};});
+    const categories=menu.categories.map(category=>({...category,name:localize(category.name,lang),subtitle:localize(category.subtitle,lang)}));
+    const allergens=menu.allergens.map(allergen=>({...allergen,name:localize(allergen.name,lang),description:localize(allergen.description,lang)}));
+    const options=values=>(values||[]).map(option=>({...option,label:localize(option.label,lang),ingredients:(option.ingredients||[]).map(value=>localize(value,lang))}));
+    const availabilityAt=item=>availability(item,date,site.restaurant.timezone);
+    const items=menu.items.map(item=>{
+      const variants=options(item.variants),supplements=options(item.supplements);
+      return {
+        ...item,
+        name:localize(item.name,lang),
+        description:localize(item.description,lang),
+        ingredients:item.ingredients.map(value=>localize(value,lang)),
+        note:localize(item.note,lang),
+        badge:localize(item.badge,lang),
+        producer:localize(item.producer,lang),
+        pairing:localize(item.pairing,lang),
+        variants,
+        supplements,
+        allergens:[...new Set([...item.allergens,...[...variants,...supplements].flatMap(option=>option.allergens)])].sort((a,b)=>a-b),
+        scheduleDisplay:scheduleDisplay(item.schedule,lang),
+        availabilityState:availabilityAt(item)
+      };
+    });
+    const byId=new Map(items.map(item=>[item.id,item]));
+    const fixedCategory=categories.find(category=>category.type==='fixed');
+    const fixed=menu.fixedMenus.map(menu=>{
+      const courses=menu.courses.map(course=>({...course,label:localize(course.label,lang),items:course.itemIds.map(id=>byId.get(id))}));
+      const inclusions=menu.inclusions.map(inclusion=>({
+        ...inclusion,
+        name:localize(inclusion.name,lang),
+        description:localize(inclusion.description,lang),
+        ingredients:inclusion.ingredients.map(value=>localize(value,lang))
+      }));
+      const all=courses.flatMap(course=>course.items);
+      return {
+        ...menu,
+        kind:'fixed',
+        category:fixedCategory?.id,
+        name:localize(menu.name,lang),
+        description:localize(menu.description,lang),
+        availability:localize(menu.availability,lang),
+        conditions:localize(menu.conditions,lang),
+        priceUnit:'person',
+        courses,
+        inclusions,
+        ingredients:[...new Set([...all.flatMap(item=>item.ingredients),...inclusions.flatMap(inclusion=>inclusion.ingredients)])],
+        allergens:[...new Set([...all.flatMap(item=>item.allergens),...inclusions.flatMap(inclusion=>inclusion.allergens),...(menu.extraAllergens||[])])].sort((a,b)=>a-b),
+        courseCount:courses.reduce((count,course)=>count+(course.mode==='choice'?course.choose:course.items.length),0),
+        scheduleDisplay:scheduleDisplay(menu.schedule,lang),
+        availabilityState:fixedAvailability(courses,availabilityAt(menu),item=>item.availabilityState)
+      };
+    });
     return {site,categories,allergens,items:[...items,...fixed],lang};
+  }
+  function staticCatalog(prepared){
+    const entries=new Map(prepared.items.filter(item=>item.kind!=='fixed').map(item=>[item.id,{...item,availabilityState:declaredAvailability(item)}]));
+    return prepared.items.filter(item=>item.status!=='suspended').map(item=>{
+      if(item.kind!=='fixed')return entries.get(item.id);
+      const courses=item.courses.map(course=>({...course,items:course.items.map(dish=>entries.get(dish.id))}));
+      return {...item,courses,availabilityState:fixedAvailability(courses,declaredAvailability(item),dish=>dish.availabilityState)};
+    });
   }
   function effectivePrice(item,basis='bottle'){if(item.kind==='wine'&&basis==='glass')return item.glassPrice??null;const options=(item.variants||[]).map(x=>x.price);return Math.min(item.price,...options);}
   function editDistance(a,b){if(Math.abs(a.length-b.length)>1)return 2;let prev=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){const row=[i];for(let j=1;j<=b.length;j++)row[j]=Math.min(row[j-1]+1,prev[j]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));prev=row;}return prev[b.length];}
@@ -124,7 +376,13 @@
     return {matched:true,score,field,fuzzy};
   }
   function select(prepared,state,{ignoreCategory=false,date=new Date()}={}){
-    const matches=[];for(const item of prepared.items){item.availabilityState=availability(item,date,prepared.site.restaurant.timezone);if(item.kind==='fixed'&&item.availabilityState==='available'&&item.courses.some(c=>c.mode==='choice'?c.items.filter(i=>availability(i,date,prepared.site.restaurant.timezone)==='available').length<c.choose:c.items.some(i=>availability(i,date,prepared.site.restaurant.timezone)!=='available')))item.availabilityState='unavailable';
+    const matches=[];
+    const availabilityAt=item=>availability(item,date,prepared.site.restaurant.timezone);
+    for(const item of prepared.items){
+      const state=availabilityAt(item);
+      item.availabilityState=item.kind==='fixed'?fixedAvailability(item.courses,state,availabilityAt):state;
+    }
+    for(const item of prepared.items){
       if(!isVisible(item,prepared.site))continue;
       if(!ignoreCategory&&state.category!=='all'&&item.category!==state.category)continue;
       if(state.diet==='vegetarian'&&!['vegetarian','vegan'].includes(item.diet))continue;
@@ -142,5 +400,5 @@
   function changeCategory(state,id,categories){state.category=id;state.wineType='all';if(['wine','drink'].includes(categories.find(c=>c?.id===id)?.type))state.diet='all';return state;}
   function stateFromUrl(url,categories){const s=defaults(),p=new URL(url,'https://example.test').searchParams;const cat=p.get('category');if(categories.some(c=>c.id===cat))s.category=cat;s.query=(p.get('q')||'').slice(0,120);if(['vegetarian','vegan'].includes(p.get('diet')))s.diet=p.get('diet');if(['red','white','sparkling','rose'].includes(p.get('wine')))s.wineType=p.get('wine');if(p.get('basis')==='glass')s.priceBasis='glass';if(p.has('max')&&p.get('max')!==''&&Number.isFinite(Number(p.get('max')))&&Number(p.get('max'))>=0)s.maxPrice=Number(p.get('max'));if(['price-asc','price-desc','name'].includes(p.get('sort')))s.sort=p.get('sort');s.exclusions=(p.get('exclude')||'').split(',').filter(Boolean).map(Number).filter(n=>Number.isInteger(n)&&n>=1&&n<=14);s.exclusions=[...new Set(s.exclusions)];s.onlyAvailable=p.get('available')==='1';s.favoritesOnly=p.get('favorites')==='1';if(['wine','drink'].includes(categories.find(c=>c.id===s.category)?.type))s.diet='all';return s;}
   function urlForState(url,state,dishId=null){const u=new URL(url,'https://example.test');for(const key of ['category','q','diet','wine','basis','max','sort','exclude','available','favorites','dish'])u.searchParams.delete(key);if(state.category!=='all')u.searchParams.set('category',state.category);if(state.query)u.searchParams.set('q',state.query);if(state.diet!=='all')u.searchParams.set('diet',state.diet);if(state.wineType!=='all')u.searchParams.set('wine',state.wineType);if(state.priceBasis==='glass')u.searchParams.set('basis','glass');if(state.maxPrice!=null)u.searchParams.set('max',String(state.maxPrice));if(state.sort!=='menu')u.searchParams.set('sort',state.sort);if(state.exclusions.length)u.searchParams.set('exclude',state.exclusions.join(','));if(state.onlyAvailable)u.searchParams.set('available','1');if(state.favoritesOnly)u.searchParams.set('favorites','1');if(dishId)u.searchParams.set('dish',dishId);return u;}
-  return {escape,localize,normalize,aliasGroups,validate,prepare,availability,isVisible,inSchedule,localParts,effectivePrice,searchMatch,select,defaults,changeCategory,stateFromUrl,urlForState,validDate};
+  return {escape,localize,normalize,aliasGroups,validate,prepare,availability,isVisible,inSchedule,localParts,effectivePrice,searchMatch,select,staticCatalog,defaults,changeCategory,stateFromUrl,urlForState,validDate};
 });

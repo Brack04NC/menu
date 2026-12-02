@@ -1,6 +1,85 @@
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
+/asset-manifest.json
   Cache-Control: no-cache
-/assets/menu-*
+/assets/burrata-1536.webp
+  Cache-Control: no-cache
+/assets/burrata-480.webp
+  Cache-Control: no-cache
+/assets/burrata-960.webp
+  Cache-Control: no-cache
+/assets/burrata.webp
+  Cache-Control: no-cache
+/assets/favicon.svg
+  Cache-Control: no-cache
+/assets/menu-0c83a8db02d1.css
   Cache-Control: public, max-age=31536000, immutable
+/assets/menu-2208a91b31a6.js
+  Cache-Control: public, max-age=31536000, immutable
+/assets/menu-en.pdf
+  Cache-Control: no-cache
+/assets/menu-it.pdf
+  Cache-Control: no-cache
+/assets/menu-qr.png
+  Cache-Control: no-cache
+/assets/menu-qr.svg
+  Cache-Control: no-cache
+/assets/pasta-1536.webp
+  Cache-Control: no-cache
+/assets/pasta-480.webp
+  Cache-Control: no-cache
+/assets/pasta-960.webp
+  Cache-Control: no-cache
+/assets/pasta.webp
+  Cache-Control: no-cache
+/assets/social-preview.png
+  Cache-Control: no-cache
+/assets/supporto-qr.pdf
+  Cache-Control: no-cache
+/assets/tartare-1536.webp
+  Cache-Control: no-cache
+/assets/tartare-480.webp
+  Cache-Control: no-cache
+/assets/tartare-960.webp
+  Cache-Control: no-cache
+/assets/tartare.webp
+  Cache-Control: no-cache
+/embed.html
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+/
+  Cache-Control: no-cache
+/menu/en/index.html
+  Cache-Control: no-cache
+/menu/en/
+  Cache-Control: no-cache
+/menu/en
+  Cache-Control: no-cache
+/menu/en/module.html
+  Cache-Control: no-cache
+/menu/en/print/index.html
+  Cache-Control: no-cache
+/menu/en/print/
+  Cache-Control: no-cache
+/menu/en/print
+  Cache-Control: no-cache
+/menu/index.html
+  Cache-Control: no-cache
+/menu/
+  Cache-Control: no-cache
+/menu
+  Cache-Control: no-cache
+/menu/module.html
+  Cache-Control: no-cache
+/menu/print/index.html
+  Cache-Control: no-cache
+/menu/print/
+  Cache-Control: no-cache
+/menu/print
+  Cache-Control: no-cache
+/robots.txt
+  Cache-Control: no-cache
+/sitemap.xml
+  Cache-Control: no-cache

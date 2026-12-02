@@ -10,6 +10,7 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4,A5
 from reportlab.lib.units import mm
+from reportlab.lib.utils import ImageReader
 
 project=Path(__file__).resolve().parents[1]
 fonts=project/'assets/fonts'
@@ -47,7 +48,7 @@ for line in lines[:3]:draw.text((80,y),line,font=serif,fill=ink);y+=96
 draw.line((85,490,175,490),fill=accent,width=4);draw.text((85,525),loc(s['restaurant']['location'],'it')+'  ·  '+data['strings']['it']['edition'],font=label,fill=muted)
 canvas.save(out/'social-preview.png',optimize=True)
 
-qr_url=s['baseUrl']+s['menuPath']+'?mode=table'
+qr_url=data['qrUrl']
 widget=QrCodeWidget(qr_url,barLevel='M');widget.qr.make();matrix=widget.qr.modules;quiet=4;size=len(matrix)+quiet*2
 qr=Image.new('RGB',(size*12,size*12),'white');qdraw=ImageDraw.Draw(qr);svg_paths=[]
 for row,modules in enumerate(matrix):
@@ -58,7 +59,7 @@ qr.save(out/'menu-qr.png',optimize=True)
 (out/'menu-qr.svg').write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}" shape-rendering="crispEdges"><title>{esc(name)} - QR menu</title><desc>{esc(qr_url)}</desc><rect width="{size}" height="{size}" fill="white"/><path d="'+''.join(svg_paths)+'" fill="black"/></svg>')
 
 for lang,p in data['prepared'].items():
- t=data['strings'][lang];currency=s['restaurant']['currency'];items=[i for i in p['items'] if i['status']!='suspended'];allergens={a['id']:a for a in p['allergens']}
+ t=data['strings'][lang];currency=s['restaurant']['currency'];items=p['items'];allergens={a['id']:a for a in p['allergens']}
  money=lambda n:(f'{n:.2f}'.replace('.',',') if lang=='it' else f'{n:.2f}')+' '+('€' if currency=='EUR' else currency)
  styles={
   'title':ParagraphStyle('title',fontName='MenuSerif',fontSize=34,leading=41,textColor=colors.HexColor(ink),spaceAfter=8),
@@ -73,7 +74,7 @@ for lang,p in data['prepared'].items():
  def allergy(entry):return ', '.join(allergens[a]['name'] for a in entry.get('allergens',[])) or t['noneDeclared']
  def header_footer(c,doc):
   c.saveState();c.setStrokeColor(colors.HexColor(s['branding']['light']['line']));c.line(18*mm,281*mm,192*mm,281*mm);c.setFont('MenuSans',8);c.setFillColor(colors.HexColor(muted));c.drawString(18*mm,286*mm,name);c.drawRightString(192*mm,286*mm,t['edition']);c.drawString(18*mm,12*mm,t['updated']+' '+s['updatedAt']);c.drawRightString(192*mm,12*mm,str(doc.page));c.restoreState()
- doc=SimpleDocTemplate(str(out/('menu-'+lang+'.pdf')),pagesize=A4,rightMargin=18*mm,leftMargin=18*mm,topMargin=24*mm,bottomMargin=22*mm,title=name+' - '+t['edition'],author=name,pageCompression=1)
+ doc=SimpleDocTemplate(str(out/('menu-'+lang+'.pdf')),pagesize=A4,rightMargin=18*mm,leftMargin=18*mm,topMargin=24*mm,bottomMargin=22*mm,title=name+' - '+t['edition'],author=name,pageCompression=1,invariant=1)
  story=[P(name,'title'),P(loc(s['restaurant']['tagline'],lang)+' · '+loc(s['restaurant']['location'],lang)),P(t['cover']+' '+money(s['restaurant']['coverCharge'])+' · '+t['tax'],'small')]
  if s['isDemo']:story.append(P(t['demo'],'notice'))
  story.append(P(t['allergyIntro'],'small'))
@@ -87,15 +88,23 @@ for lang,p in data['prepared'].items():
    if item.get('glassPrice') is not None:price+=' / '+money(item['glassPrice'])+' '+t['glass']+' · '+item.get('glassVolume','')
    table=Table([[P(item['name'],'item'),Paragraph(esc(price).replace(' / ','<br/>'),styles['price'])]],colWidths=[112*mm,62*mm]);table.setStyle(TableStyle([('VALIGN',(0,0),(-1,-1),'TOP'),('LEFTPADDING',(0,0),(-1,-1),0),('RIGHTPADDING',(0,0),(-1,-1),0),('BOTTOMPADDING',(0,0),(-1,-1),5)]));block=[table,P(item['description'])]
    tags=[t[b] for b in item.get('badges',[])]+([t[item['diet']]] if item.get('diet') else [])
-   if item['status'] in ['sold-out','seasonal']:tags.append(t[item['status']])
+   if item['availabilityState']!='available':tags.append(t[item['availabilityState']])
    if tags:block.append(P(' · '.join(tags),'small'))
+   window=item.get('scheduleDisplay')
+   if window:
+    parts=[window['days'],window['times']]
+    for field,key in [('from','scheduleFrom'),('until','scheduleUntil')]:
+     if window[field]:parts.append(t[key]+' '+window[field])
+    window_text=' · '.join(filter(None,parts))
+    if window_text:block.append(P(t['schedule']+': '+window_text,'small'))
    if item['kind']=='wine':
     block.append(P(' · '.join(str(item[k]) for k in ['producer','grapes','vintage','alcohol'] if item.get(k)),'small'))
     if item.get('pairing'):block.append(P(t['pairing']+': '+item['pairing'],'small'))
    if item['kind']=='fixed':
     for course in item['courses']:
      label=course['label']+(' - '+t['chooseCount']+' '+str(course['choose']) if course['mode']=='choice' else '')
-     block.append(P(label+': '+', '.join(i['name'] for i in course['items']),'body'))
+     dishes=[dish['name']+(' ('+t[dish['availabilityState']]+')' if dish['availabilityState']!='available' else '') for dish in course['items']]
+     block.append(P(label+': '+', '.join(dishes),'body'))
     block.append(P(t['includes']+': '+', '.join(i['name']+' ('+i['description']+')' for i in item['inclusions']),'body'))
     block.append(P(item['availability']+' · '+item['conditions'],'small'))
     if any(c['mode']=='choice' for c in item['courses']):block.append(P(t['choicesAllergens'],'small'))
@@ -103,7 +112,11 @@ for lang,p in data['prepared'].items():
     if item.get('minPeople'):block.append(P(t['minPeople']+': '+str(item['minPeople']),'small'))
    block.append(P(t['ingredients']+': '+', '.join(item['ingredients']),'small'))
    for kind in ['variants','supplements']:
-    for opt in item.get(kind,[]):block.append(P(t[kind]+': '+opt['label']+' '+('+' if kind=='supplements' else '')+money(opt['price'])+' · '+t['allergens']+': '+allergy(opt),'small'))
+    for opt in item.get(kind,[]):
+     details=[t[kind]+': '+opt['label']+' '+('+' if kind=='supplements' else '')+money(opt['price'])]
+     if opt['ingredients']:details.append(t['ingredients']+': '+', '.join(opt['ingredients']))
+     details.append(t['allergens']+': '+allergy(opt))
+     block.append(P(' · '.join(details),'small'))
    block.append(P(t['declared']+': '+allergy(item),'small'));block.append(Spacer(1,9))
    story.append(KeepTogether(([heading] if entry_index==0 else [])+block))
  story.extend([PageBreak(),P(t['allergens'],'category'),P(t['traces'],'notice')])
@@ -115,12 +128,12 @@ for lang,p in data['prepared'].items():
  story.extend([Spacer(1,15),P(t['foodNote'],'small')]);doc.build(story,onFirstPage=header_footer,onLaterPages=header_footer)
 
 from reportlab.pdfgen import canvas as pdfcanvas
-c=pdfcanvas.Canvas(str(out/'supporto-qr.pdf'),pagesize=A5);width,height=A5
+c=pdfcanvas.Canvas(str(out/'supporto-qr.pdf'),pagesize=A5,invariant=1);width,height=A5
 c.setFillColor(colors.HexColor(paper));c.rect(0,0,width,height,fill=1,stroke=0);c.setStrokeColor(colors.HexColor(s['branding']['light']['line']));c.rect(8*mm,8*mm,width-16*mm,height-16*mm,stroke=1,fill=0)
 font_size=min(38,38*104*mm/max(pdfmetrics.stringWidth(name,'MenuSerif',38),1));c.setFont('MenuSerif',font_size);c.setFillColor(colors.HexColor(ink));c.drawCentredString(width/2,176*mm,name)
 c.setFont('MenuSans',11);c.drawCentredString(width/2,158*mm,'Il nostro menù, sul tuo telefono.');c.setFont('MenuSans',9);c.setFillColor(colors.HexColor(muted));c.drawCentredString(width/2,148*mm,'Our menu, on your phone.')
-c.drawImage(str(out/'menu-qr.png'),24*mm,40*mm,width=100*mm,height=100*mm)
+c.drawImage(ImageReader(qr),24*mm,40*mm,width=100*mm,height=100*mm)
 c.setFont('MenuSans',10);c.setFillColor(colors.HexColor(ink));c.drawCentredString(width/2,27*mm,'Scansiona il QR · Scan the QR')
-c.setFont('MenuSans',7);c.setFillColor(colors.HexColor(muted));c.drawCentredString(width/2,18*mm,'ANTEPRIMA DEMO' if s['isDemo'] else s['baseUrl'].replace('https://','')+s['menuPath'])
+c.setFont('MenuSans',7);c.setFillColor(colors.HexColor(muted));c.drawCentredString(width/2,18*mm,'ANTEPRIMA DEMO' if s['isDemo'] else qr_url.removeprefix('https://').split('?',1)[0])
 c.setTitle(name+' - QR menu');c.save()
-print('Immagini responsive, QR SVG/PNG, 2 menù PDF e supporto da tavolo generati.')
+print('Immagini responsive, QR SVG/PNG, menù PDF e supporto da tavolo generati.')

@@ -33,3 +33,43 @@ test('time windows use restaurant timezone and overnight windows use the startin
 test('set menus distinguish all courses from choices and become unavailable when required dishes sell out',()=>{const m=clone(M);m.fixedMenus[0].courses[0].mode='choice';m.fixedMenus[0].courses[0].choose=1;m.fixedMenus[0].courses[0].itemIds=['crostini','burrata'];m.items.find(i=>i.id==='crostini').status='sold-out';const p=C.prepare(S,m,'it',at),f=p.items.find(i=>i.id==='menu-casa');assert.equal(f.courseCount,7);assert.equal(f.availabilityState,'available');m.items.find(i=>i.id==='burrata').status='sold-out';assert.equal(C.prepare(S,m,'it',at).items.find(i=>i.id==='menu-casa').availabilityState,'unavailable');});
 test('real restaurant publication requires explicit review and demo indexing is blocked',()=>{const s=clone(S);s.isDemo=false;assert.ok(C.validate(s,M).some(x=>/contentReviewed/.test(x)));s.contentReviewed=true;assert.deepEqual(C.validate(s,M),[]);s.isDemo=true;s.seo.indexable=true;assert.ok(C.validate(s,M).some(x=>/indicizzabile/.test(x)));});
 test('large catalog search returns the expected subset',()=>{const m=clone(M);m.items=Array.from({length:300},(_,i)=>({...clone(M.items[i%M.items.length]),id:'item-'+i,pairingIds:[]}));m.fixedMenus=[];const s=clone(S);s.features.featured=false;assert.deepEqual(C.validate(s,m),[]);const p=C.prepare(s,m,'it',at),start=performance.now();const results=C.select(p,{...C.defaults(),query:'burrata'},{date:at});assert.ok(results.length>0&&results.length<300);console.log('300 voci: ricerca Node '+Math.round(performance.now()-start)+' ms (non è una misura browser).');});
+test('malformed catalog fields identify their exact configuration paths',()=>{
+ const scenarios=[
+  ['site.features',s=>delete s.features],
+  ['menu.fixedMenus',(_s,m)=>delete m.fixedMenus],
+  ['menu.items[0].pairingIds',(_s,m)=>m.items[0].pairingIds='burrata'],
+  ['menu.items[0].pairingIds[0]',(_s,m)=>m.items[0].pairingIds=['unknown']],
+  ['menu.items[0].variants[0].ingredients',(_s,m)=>m.items[0].variants[0].ingredients={it:'Latte',en:'Milk'}],
+  ['menu.items[0].variants[0].ingredients[0].en',(_s,m)=>m.items[0].variants[0].ingredients=[{it:'Latte'}]],
+  ['site.restaurant.hours.en',s=>delete s.restaurant.hours.en],
+  ['menu.fixedMenus[0].courses[0].label.en',(_s,m)=>delete m.fixedMenus[0].courses[0].label.en],
+  ['menu.fixedMenus[0].courses[0].itemIds',(_s,m)=>Object.assign(m.fixedMenus[0].courses[0],{mode:'choice',choose:2,itemIds:['crostini','crostini']})]
+ ];
+ for(const [path,mutate] of scenarios){
+  const s=clone(S),m=clone(M);
+  mutate(s,m);
+  assert.ok(C.validate(s,m).some(error=>error.startsWith(path+':')),path);
+ }
+ const m=clone(M);
+ m.fixedMenus=[];
+ assert.deepEqual(C.validate(S,m),[]);
+});
+
+test('the static catalog ignores the clock and keeps declared unavailable information',()=>{
+ const s=clone(S),m=clone(M);
+ s.features.showUnavailable=false;
+ m.items.find(item=>item.id==='burrata').status='sold-out';
+ m.items.find(item=>item.id==='tagliatelle').status='suspended';
+ const open=new Date('2026-10-06T11:00:00Z'),closed=new Date('2026-10-06T07:00:00Z');
+ const openMenu=C.prepare(s,m,'it',open),closedMenu=C.prepare(s,m,'it',closed);
+ const catalog=C.staticCatalog(openMenu);
+ assert.deepEqual(catalog,C.staticCatalog(closedMenu));
+ assert.equal(catalog.find(item=>item.id==='burrata').availabilityState,'sold-out');
+ assert.ok(!catalog.some(item=>item.id==='tagliatelle'));
+ const fixed=catalog.find(item=>item.id==='menu-casa');
+ assert.equal(fixed.availabilityState,'unavailable');
+ assert.equal(fixed.courses.flatMap(course=>course.items).find(item=>item.id==='tagliatelle').availabilityState,'suspended');
+ assert.equal(catalog.find(item=>item.id==='menu-pranzo').scheduleDisplay.times,'12:30–14:30');
+ assert.ok(C.select(openMenu,C.defaults(),{date:open}).some(item=>item.id==='menu-pranzo'));
+ assert.ok(!C.select(closedMenu,C.defaults(),{date:closed}).some(item=>item.id==='menu-pranzo'));
+});

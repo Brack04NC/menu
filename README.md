@@ -16,7 +16,7 @@ python3 -m pip install -r requirements.txt
 npm run build
 ```
 
-La build completa non richiede `npm install`: usa Node, Pillow e ReportLab. Le dipendenze JavaScript servono soltanto ai test DOM. Se modifichi solo testi/prezzi e mantieni foto, logo, marchio e indirizzo QR già generati, puoi usare `npm run build:content`. Questa scorciatoia **non aggiorna PDF, QR o immagini di condivisione**: prima di consegnare esegui sempre la build completa.
+La build completa usa Node, Pillow e ReportLab. Le dipendenze JavaScript servono ai test DOM. Se modifichi solo testi o prezzi e mantieni foto, logo, marchio e indirizzo QR già generati, puoi usare `npm run build:content`. La scorciatoia riusa PDF, QR e immagini di condivisione. Prima di consegnare esegui la build completa.
 
 La validazione precede la sostituzione del sito generato. Se fallisce, `dist/` rimane nella precedente versione valida. I sorgenti modificati sono una bozza finché non rigeneri e pubblichi `dist/`.
 
@@ -98,9 +98,9 @@ Il collegamento di un piatto si copia dalla sua scheda. Se la Clipboard API non 
 
 Metti le fotografie WebP originali in `assets/originals/`; nella voce usa `image:"assets/nome.webp"`. La build produce varianti 480/960/1536, elimina metadati mediante ricodifica, imposta srcset e dimensioni e usa caricamento differito nelle schede. Una foto assente usa il layout senza immagine; un errore di caricamento nasconde la zona fotografica senza rimuovere la voce. Per rapporti diversi da 3:2 valuta il ritaglio nei riquadri durante il collaudo.
 
-Vengono prodotti favicon dal marchio, anteprima di condivisione 1200×630, `menu-qr.svg/png`, `menu-it.pdf`, `menu-en.pdf` e `supporto-qr.pdf` A5. Il QR punta a `baseUrl + menuPath + ?mode=table`: il contenuto può cambiare senza ristamparlo se l'indirizzo rimane stabile. La versione al tavolo apre direttamente categorie e ricerca. **Il QR della demo punta all'anteprima riservata**: per gli ospiti rigeneralo sul dominio pubblico definitivo e prova la scansione alla dimensione reale.
+Vengono prodotti favicon dal marchio, anteprima di condivisione 1200×630, `menu-qr.svg/png`, `menu-it.pdf`, `menu-en.pdf` e `supporto-qr.pdf` A5. Il QR apre categorie e ricerca in modalità tavolo. La demo usa `https://menu.doublen.it/menu/?mode=table`. Per un locale rigenera il QR con il dominio definitivo e prova la scansione alla dimensione reale. Puoi aggiornare la carta senza ristampare il QR se l'indirizzo resta stabile.
 
-I PDF e le pagine `/menu/print/` comprendono tutta la carta attiva, ingredienti, varianti, prezzi, coperto, allergeni e data. Non applicano i filtri correnti. Anche la stampa della schermata interattiva prepara temporaneamente la carta completa. I PDF generati non sono PDF taggati per tecnologie assistive: l'alternativa primaria accessibile è l'HTML semantico completo.
+I PDF, le pagine `/menu/print/`, la stampa della schermata interattiva e l'HTML senza JavaScript usano la carta completa con fasce di servizio ed esauriti dichiarati. Comprendono ingredienti, varianti, prezzi, coperto, allergeni e data. Le voci sospese compaiono come indisponibili quando fanno parte di un menù fisso. La pagina interattiva calcola anche la disponibilità al momento della consultazione. Per le tecnologie assistive usa l'HTML semantico completo.
 
 ## Importazione, esportazione e ripristino
 
@@ -117,14 +117,21 @@ Importazione e ripristino sono un'anteprima validata finché non aggiungi `--app
 
 L'esportazione JSON include tutti i dettagli di sito e carta; conserva anche sorgenti e originali fotografici per un ripristino completo. In un repository Git, lo storico delle versioni integra questi backup manuali.
 
+Per una voce nuova o un elenco di allergeni modificato, compila entrambe le colonne `allergens` e `allergensStatus` e indica `verified` dopo la verifica. Se l'elenco resta identico, puoi omettere la colonna dello stato. Quando aggiorni solo lo stato, anche quel valore passa la validazione. Se il ripristino JSON si interrompe durante la sostituzione del secondo file, il comando recupera la configurazione precedente.
+
 ## Installazione e verifiche
 
 Consulta `docs/INTEGRAZIONE.md` per pagina dedicata, modulo e iframe, `docs/CONSEGNA.md` per l'offerta con aggiornamenti gestiti e `docs/VERIFICHE.md` per risultati e verifiche da eseguire sul dominio definitivo.
 
 ```bash
+npm ci
+python3 -m pip install -r requirements.txt
+npm run build
 npm test
-npm install
 npm run test:dom
+npm run build:content
 ```
+
+GitHub Actions esegue gli stessi controlli su ogni pull request e su `main`, usando Node 24 e Python 3.12.
 
 Le prove funzionali incluse si basano sulla carta demo: dopo averla sostituita, adatta i loro identificativi e conteggi. Il validatore della build si applica a qualsiasi carta. I test DOM non sostituiscono un browser, un dispositivo reale o un audit di accessibilità. Il pacchetto pronto non richiede dipendenze durante la navigazione e non usa font remoti, analytics o cookie pubblicitari. Tema e preferiti rimangono nel localStorage del dispositivo; la schermata Privacy permette di cancellarli.

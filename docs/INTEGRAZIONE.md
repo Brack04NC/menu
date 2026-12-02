@@ -54,7 +54,7 @@ L'altezza è esplicita e lo scorrimento avviene nell'iframe; evita una cornice a
 
 Quando esiste già un sito, **unisci** sitemap e regole robots con quelle della landing: non sovrascriverle con quelle del solo menù. Evita duplicazioni discordanti dell'entità Restaurant presente sul sito; concorda lo stesso identificativo `baseUrl/#restaurant`. Le pagine di stampa e la demo incorporabile non devono essere il bersaglio principale dei motori.
 
-La build cambia il nome di CSS/JS quando cambiano i loro contenuti. Fotografie, QR, PDF e HTML hanno indirizzi stabili: configura la loro rivalidazione, altrimenti un listino o un PDF potrebbero restare in cache. Pubblica il nuovo albero in modo atomico, mantenendo brevemente i vecchi bundle per le pagine già aperte.
+La build cambia il nome di CSS e JavaScript quando cambiano i loro contenuti. Il file `_headers` assegna un anno di cache ai due bundle con hash e richiede la rivalidazione per i file a indirizzo stabile. Pubblica il nuovo albero in modo atomico, mantenendo brevemente i vecchi bundle per le pagine già aperte. Se il dominio ha già distribuito PDF con cache annuale, assegna un nuovo URL ai PDF nei link al momento della correzione, così anche i browser con una copia in cache scaricheranno la versione aggiornata.
 
 Il file `_headers` è un esempio per hosting che lo supportano, **non una garanzia delle intestazioni della pubblicazione Sites**. Sul dominio definitivo verifica:
 
@@ -65,6 +65,6 @@ Il file `_headers` è un esempio per hosting che lo supportano, **non una garanz
 - CSP secondo l'installazione: script/style/font/img locali; autorizza gli script inline JSON-LD, la configurazione del componente e l'azione di stampa con hash/nonce o separali in file. Non copiare una CSP generica che blocchi queste funzioni;
 - `frame-ancestors` o X-Frame-Options coerenti con l'iframe. Per la pagina dedicata puoi limitare l'incorporamento, per l'iframe autorizza esplicitamente la landing.
 
-L'anteprima Sites mantiene l'accesso riservato già presente. Il pacchetto statico può essere pubblicato sul dominio pubblico del cliente. Prima di usare il link o il QR per ospiti, prova l'accesso da una finestra senza account.
+Il dominio configurato per la demo Cloudflare Pages è `menu.doublen.it`. Per il deploy da GitHub seleziona `main`, nessun preset, comando di build vuoto e `dist` come cartella di output. Esegui la build completa prima del commit. Aggiungi il dominio personalizzato in Pages, poi collega il CNAME `menu` al nome `pages.dev` assegnato al progetto presso il gestore DNS. Prima di diffondere il link o stampare il QR, verifica HTTPS e l'accesso da una finestra senza account.
 
 Non vengono aggiunti analytics, mappe incorporate, video o widget di prenotazione: i servizi configurati sono collegamenti esterni. Se in futuro integri strumenti di tracciamento o servizi esterni, aggiorna l'informativa in base al comportamento effettivo. Tema e preferiti sono locali al dispositivo e cancellabili dal menù.
