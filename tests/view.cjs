@@ -14,6 +14,46 @@ test('default rendering keeps course sections and their existing catalog order',
  assert.equal((html.match(/<section class="lm-menu-section/g)||[]).length,M.categories.length);assert.ok(!html.includes('lm-ordered-results'));
  assert.equal(ids(html)[0],'burrata');
 });
+test('allergen actions have distinct names and only demos show a demo indicator',()=>{
+ for(const lang of S.languages){
+  const p=C.prepare(S,M,lang,at),t=T[lang];
+  const html=V.root(p,t);
+  assert.ok(html.includes('data-action="allergens" aria-label="'+t.allergenLegend+'"'));
+  assert.match(html,new RegExp('data-action="exclusions">.*?</svg>'+t.allergenFilter));
+  assert.notEqual(t.allergenLegend,t.allergenFilter);
+  assert.ok(html.includes('class="lm-demo-indicator">'+t.demoLabel));
+  assert.doesNotMatch(html,/lm-detail-demo|✳/);
+  assert.ok(V.details(p.items[0],p,t).includes('lm-detail-demo'));
+  const customer=C.prepare({...S,isDemo:false},M,lang,at);
+  assert.doesNotMatch(V.root(customer,t),/lm-demo-indicator/);
+  assert.doesNotMatch(V.details(customer.items[0],customer,t),/lm-detail-demo/);
+ }
+});
+
+test('wine measures follow the menu language and the dialog uses its own photo size',()=>{
+ for(const [lang,glass,alcohol] of [['it','12,5 cl','13,5%'],['en','12.5 cl','13.5%']]){
+  const p=C.prepare(S,M,lang,at),t=T[lang];
+  const wine=p.items.find(item=>item.id==='conero');
+  assert.match(V.details(wine,p,t),new RegExp(alcohol.replace('.','\\.')));
+  assert.ok(V.prices(wine,p,t).includes(glass));
+  const burrata=p.items.find(item=>item.id==='burrata');
+  assert.match(V.details(burrata,p,t),/sizes="\(max-width: 682px\) calc\(100vw - 32px\), 650px"/);
+  assert.match(V.card(burrata,p,t),/sizes="\(max-width: 620px\) 32vw, 400px"/);
+ }
+});
+
+test('a set menu lists a service without treating it as a verified recipe',()=>{
+ const menu=structuredClone(M),cover=menu.fixedMenus[0].inclusions.find(value=>value.nonFood);
+ const p=C.prepare(S,menu,'it',at),fixed=p.items.find(item=>item.id==='menu-casa');
+ assert.match(V.details(fixed,p,T.it),/<strong>Coperto<\/strong><p>Incluso nel prezzo<\/p><\/div><\/li>/);
+ assert.match(V.details(fixed,p,T.it),/<strong>Pane[^<]*<\/strong><p>[^<]+<\/p><small>Ingredienti: [^<]+Allergeni: [^<]+<\/small>/);
+ delete cover.ingredients;
+ delete cover.allergens;
+ delete cover.allergensStatus;
+ assert.deepEqual(C.validate(S,menu),[]);
+ cover.allergens=[7];
+ assert.ok(C.validate(S,menu).some(error=>error.includes('un servizio non può contenere dati alimentari')));
+});
 test('suspended dishes have no hero, card, set-menu action or wine pairing action',()=>{
  const m=structuredClone(M);m.items.find(i=>i.id===S.featured.id).status='suspended';
  const p=C.prepare(S,m,'it',at),html=V.root(p,T.it);assert.deepEqual(C.validate(S,m),[]);

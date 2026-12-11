@@ -6,10 +6,12 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "build:content": "node scripts/build.mjs --skip-assets",
-    "test": "node --test tests/core.cjs tests/view.cjs tests/build.cjs tests/data.cjs",
-    "test:dom": "node --test tests/dom.cjs tests/regressions.cjs"
+    "test": "node --test tests/core.cjs tests/view.cjs tests/build.cjs tests/data.cjs tests/release.cjs tests/asset-scope.cjs",
+    "test:dom": "node --test tests/dom.cjs tests/regressions.cjs",
+    "test:browser": "node --test tests/browser.cjs"
   },
   "devDependencies": {
-    "jsdom": "26.1.0"
+    "jsdom": "26.1.0",
+    "playwright": "1.65.2"
   }
 }

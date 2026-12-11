@@ -134,7 +134,7 @@ test('language navigation retains table mode and supported filter state',async()
   assert.equal(other.hash,'#lume?exclude=7');
   assert.equal(active.search,other.search);
   assert.equal(active.hash,other.hash);
-  assert.equal($('.lm-allergens-trigger').getAttribute('aria-label'),'Allergens');
+  assert.equal($('.lm-allergens-trigger').getAttribute('aria-label'),'Allergen guide');
   assert.equal($('[data-action="search-filters"]').getAttribute('aria-label'),'Filters');
   assert.equal($('[data-field="maxPrice"]').validity.valid,true);
  }finally{dom.window.close();}
@@ -187,7 +187,7 @@ test('copy fallback appears in the active dialog when clipboard is missing or de
  }
 });
 test('language links keep private filters in fragments and sharing a dish copies only the canonical link',async()=>{
- const {dom,w,$,click}=await load('en','?mode=table&category=vini&q=verdicchio&exclude=1&dish=verdicchio',{module:true});
+ const {dom,w,$,click}=await load('en','?mode=table&category=vini&q=verdicchio&exclude=1&dish=verdicchio');
  try{
   const original=new URL(w.location.href),link=new URL($('[data-language="it"]').href);
   for(const url of [original,link]){
@@ -216,4 +216,99 @@ test('landing-page module keeps external controls, theme and body scroll styles 
   click('[data-dish="burrata"]');assert.equal(body.style.overflow,'hidden');click('#lm-dish-dialog [data-close]');await new Promise(r=>setTimeout(r,40));assert.equal(body.style.overflow,'auto');assert.ok($('#host-header'));assert.ok($('#host-footer'));
   assert.deepEqual(Array.from(w.LumeMenuInstance.getState().favorites),[]);
  }finally{dom.window.close();}
+});
+
+test('module navigation preserves the landing URL and its history entries',async()=>{
+ const query='?q=orari&category=eventi&sort=recenti&ref=home&mode=table&dish=pane#contatti';
+ const landingState={route:{id:42},dish:'host detail',lumeDetail:null};
+ const {dom,w,$,$$,click}=await load('it',query,{module:true,historyState:landingState});
+ const href=w.location.href;
+ const traverse=method=>new Promise(resolve=>{
+  w.addEventListener('popstate',resolve,{once:true});
+  w.history[method]();
+ });
+ try{
+  assert.equal(w.location.search+w.location.hash,query);
+  assert.deepEqual(w.history.state,landingState);
+  assert.equal($('#lume-menu').classList.contains('lm-compact'),false);
+  assert.equal($$('#lm-dish-dialog[open]').length,0);
+  assert.equal($$('.lm-card').length,27);
+
+  click('.lm-category-list [data-category="antipasti"]');
+  assert.equal($$('.lm-card').length,3);
+  assert.equal(w.location.href,href);
+  assert.equal(w.history.state.route.id,42);
+  assert.equal(w.history.state.dish,'host detail');
+  assert.equal(w.history.state.lumeDetail,null);
+  const saved=w.history.state;
+  const fresh=await load('it',query,{module:true,historyState:saved});
+  try{
+   assert.equal(fresh.$$('.lm-card').length,3);
+   assert.equal(fresh.w.location.href,href);
+  }finally{fresh.dom.window.close();}
+
+  click('[data-dish="burrata"]');
+  assert.equal($('#lm-dish-dialog').open,true);
+  assert.equal(w.location.href,href);
+  assert.equal(new URL($('[data-language="en"]').href).searchParams.get('dish'),'burrata');
+  await traverse('back');
+  assert.equal($('#lm-dish-dialog').open,false);
+  assert.equal($$('.lm-card').length,3);
+  await traverse('back');
+  assert.deepEqual(w.history.state,landingState);
+  assert.equal($$('.lm-card').length,27);
+  await traverse('forward');
+  assert.equal($$('.lm-card').length,3);
+  assert.equal(w.location.href,href);
+
+  const changed=new Promise(resolve=>w.addEventListener('hashchange',resolve,{once:true}));
+  w.location.hash='orari';
+  await changed;
+  assert.equal(w.location.hash,'#orari');
+  assert.equal($$('.lm-card').length,3);
+  assert.equal(w.location.search,query.split('#')[0]);
+ }finally{dom.window.close();}
+});
+
+test('module dialog close recovers body focus without overriding a host control',async()=>{
+ const {dom,w,$,click}=await load('it','#orari',{module:true});
+ const opener='#lm-item-burrata .lm-card-title a';
+ async function closeAndRestore(changeFocus){
+  $(opener).focus();
+  click(opener);
+  const settled=new Promise(resolve=>{
+   w.addEventListener('popstate',()=>{
+    changeFocus();
+    w.requestAnimationFrame(resolve);
+   },{once:true});
+  });
+  click('#lm-dish-dialog [data-close]');
+  await settled;
+ }
+ try{
+  await closeAndRestore(()=>w.document.activeElement.blur());
+  assert.equal(w.document.activeElement,$(opener));
+  await closeAndRestore(()=>$('#host-button').focus());
+  assert.equal(w.document.activeElement,$('#host-button'));
+  assert.equal(w.location.hash,'#orari');
+ }finally{dom.window.close();}
+});
+
+test('module navigation returns to a primitive or null host history entry',async()=>{
+ for(const historyState of [null,'host route']){
+  const {dom,w,click}=await load('it','#contatti',{module:true,historyState});
+  try{
+   assert.equal(w.history.state,historyState);
+   w.history.replaceState(historyState,'','#orari');
+   click('.lm-category-list [data-category="antipasti"]');
+   const [menuHistory]=Object.values(w.history.state);
+   assert.equal(menuHistory.hostState,historyState);
+   assert.equal(w.location.hash,'#orari');
+   const restored=new Promise(resolve=>w.addEventListener('popstate',resolve,{once:true}));
+   w.history.back();
+   await restored;
+   assert.equal(w.history.state,historyState);
+   assert.equal(w.LumeMenuInstance.getState().category,'all');
+  }finally{dom.window.close();}
+ }
 });

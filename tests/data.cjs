@@ -54,6 +54,111 @@ test('CSV requires an explicit allergen review for new or changed declarations',
   assert.deepEqual(updated, { ...current, allergens: [2] });
 });
 
+test('CSV rejects unknown, empty and duplicate headers before writing', t => {
+  const { file, run } = project(t);
+  const menuPath = file('config/menu.json');
+  const before = fs.readFileSync(menuPath);
+  const csv = file('headers.csv');
+  for (const [columns, error] of [
+    ['id;prcie', /Colonne CSV non riconosciute.*"prcie"/],
+    ['id;price;', /Colonne CSV non riconosciute.*""/],
+    ['id;price; price ', /Colonne duplicate/]
+  ]) {
+    fs.writeFileSync(csv, columns+'\nburrata;13;14\n');
+    for (const flags of [[], ['--apply']]) {
+      const result = run(['import-csv', csv, ...flags]);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, error);
+    }
+  }
+  assert.deepEqual(fs.readFileSync(menuPath), before);
+  assert.equal(fs.existsSync(file('config/backups')), false);
+});
+
+test('CSV preview and apply report the actual changed fields and count unchanged and new rows', t => {
+  const { file, run } = project(t);
+  const menuPath = file('config/menu.json');
+  const before = fs.readFileSync(menuPath);
+  const menu = JSON.parse(before);
+  const updatedItem = menu.items.find(item => item.id === 'tartare');
+  const previousPrice = updatedItem.price;
+  const previousEnglishName = updatedItem.name.en;
+  const quote = value => '"'+String(value).replaceAll('"','""')+'"';
+  const row = item => [
+    item.id,item.category,item.name.it,item.name.en,item.description.it,item.description.en,
+    item.price,item.ingredients.map(i=>i.it).join('|'),item.ingredients.map(i=>i.en).join('|'),
+    item.allergens.join('|'),'verified'
+  ].map(quote).join(';');
+  const unchanged = menu.items.find(item => item.id === 'burrata');
+  const updated = {
+    ...updatedItem,
+    price: '17,23',
+    name: {...updatedItem.name,en: 'Tartare "of the day"'}
+  };
+  const added = {
+    ...unchanged,
+    id: 'piatto-nuovo',
+    name: {it:'Piatto nuovo',en:'New dish'},
+    description: {it:'Descrizione; su due righe\nSeconda riga',en:'Dish description'}
+  };
+  const csv = file('changes.csv');
+  fs.writeFileSync(csv,[
+    'id;category;name_it;name_en;description_it;description_en;price;ingredients_it;ingredients_en;allergens;allergensStatus',
+    row(updated),row(unchanged),row(added)
+  ].join('\r\n'));
+
+  const command = ['import-csv',csv];
+  const preview = run(command);
+  assert.equal(preview.status, 0, preview.stderr);
+  assert.match(preview.stdout, /Righe nuove 1 · Modificate 1 · Invariate 1/);
+  const modified = preview.stdout.split('- tartare (modificata)\n')[1].split('- piatto-nuovo (nuova)\n')[0];
+  assert.deepEqual(modified.trim().split('\n').map(line=>line.trim()),[
+    'name_en  '+JSON.stringify(previousEnglishName)+' → '+JSON.stringify(updated.name.en),
+    'price  '+previousPrice+' → 17.23'
+  ]);
+  assert.match(preview.stdout, /description_it  \(assente\) → "Descrizione; su due righe\\nSeconda riga"/);
+  assert.doesNotMatch(preview.stdout, /burrata \(modificata\)/);
+  assert.deepEqual(fs.readFileSync(menuPath), before);
+  assert.equal(fs.existsSync(file('config/backups')), false);
+
+  const applied = run([...command,'--apply']);
+  assert.equal(applied.status, 0, applied.stderr);
+  assert.match(applied.stdout, /Righe nuove 1 · Modificate 1 · Invariate 1/);
+  const actual = JSON.parse(fs.readFileSync(menuPath));
+  assert.deepEqual(actual.items.find(item=>item.id===updatedItem.id),{...updatedItem,price:17.23,name:updated.name});
+  assert.deepEqual(actual.items.find(item=>item.id===unchanged.id),unchanged);
+  assert.deepEqual(actual.items.find(item=>item.id===added.id).description,added.description);
+  assert.equal(fs.readdirSync(file('config/backups')).length,1);
+});
+
+test('applying an unchanged CSV leaves the original bytes and creates no backup', t => {
+  const { file, run } = project(t);
+  const sitePath = file('config/site.json');
+  const menuPath = file('config/menu.json');
+  const siteBytes = fs.readFileSync(sitePath);
+  const menu = JSON.parse(fs.readFileSync(menuPath));
+  const item = menu.items.find(entry=>entry.id==='tartare');
+  item.diet=null;
+  const menuBytes=Buffer.from(JSON.stringify(menu));
+  fs.writeFileSync(menuPath,menuBytes);
+  const csv = file('unchanged.csv');
+  const command = ['import-csv',csv,'--apply'];
+  assert.equal(run(['export-csv',csv]).status,0);
+  const unchanged = run(command);
+  assert.equal(unchanged.status,0,unchanged.stderr);
+  assert.match(unchanged.stdout,/Nessuna modifica da applicare/);
+  assert.match(unchanged.stdout,new RegExp('Righe nuove 0 · Modificate 0 · Invariate '+menu.items.length));
+
+  fs.writeFileSync(csv,'\uFEFF"id","allergens","price"\r\n"tartare","'+[...item.allergens].reverse().join('|')+'","'+item.price+',00"\r\n');
+  const reordered = run(command);
+  assert.equal(reordered.status,0,reordered.stderr);
+  assert.match(reordered.stdout,/Righe nuove 0 · Modificate 0 · Invariate 1/);
+  assert.deepEqual(fs.readFileSync(sitePath),siteBytes);
+  assert.deepEqual(fs.readFileSync(menuPath),menuBytes);
+  assert.equal(fs.existsSync(file('config/backups')),false);
+  assert.equal(fs.existsSync(file('config/.menu-update')),false);
+});
+
 test('JSON restore rolls back the first replacement if the second rename fails', t => {
   const { file, run } = project(t);
   const sitePath = file('config/site.json');

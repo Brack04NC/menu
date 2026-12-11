@@ -34,4 +34,14 @@ jobs:
           fi
       - run: npm test
       - run: npm run test:dom
+      - run: node scripts/release.mjs verify
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run test:browser
       - run: npm run build:content
+      - name: Verify the content rebuild is identical
+        run: |
+          changes="$(git status --porcelain=v1 --untracked-files=all -- dist/)"
+          if [ -n "$changes" ]; then
+            printf '%s\n' "$changes"
+            exit 1
+          fi

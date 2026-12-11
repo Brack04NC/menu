@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
+import {isDeepStrictEqual} from 'node:util';
 
 const require=createRequire(import.meta.url);
 const C=require('../src/core.js');
@@ -146,28 +147,35 @@ function updateAllergens(entry,row,requiresReview){
   const hasStatus=Object.hasOwn(row,'allergensStatus');
   const previous=entry.allergens;
   const next=hasAllergens?row.allergens.trim().split(/[|, ]+/).filter(Boolean).map(Number):previous;
-  const changed=hasAllergens&&(!Array.isArray(previous)||[...previous].sort().join(',')!==[...next].sort().join(','));
+  const changed=hasAllergens&&(!Array.isArray(previous)||!isDeepStrictEqual([...previous].sort(),[...next].sort()));
   const status=hasStatus?row.allergensStatus.trim():entry.allergensStatus;
   if((requiresReview||changed)&&(!hasAllergens||!hasStatus||status!=='verified')){
     throw new Error(entry.id+': verificare la dichiarazione degli allergeni e indicare entrambe le colonne allergens e allergensStatus (verified).');
   }
-  if(hasAllergens)entry.allergens=next;
+  if(changed)entry.allergens=next;
   if(hasStatus)entry.allergensStatus=status;
 }
 
-function exportCSV(file,site,menu){
-  const languages=site.languages;
+function csvColumns(languages){
   const localized=field=>languages.map(lang=>field+'_'+lang);
-  const keys=['id','category','kind',...localized('name'),...localized('description'),'price','priceUnit',...localized('ingredients'),'allergens','allergensStatus','allergensReviewed','diet','status'];
+  return ['id','category','kind',...localized('name'),...localized('description'),'price','priceUnit',
+    ...localized('ingredients'),'allergens','allergensStatus','allergensReviewed','diet','status'];
+}
+
+function csvFieldValue(item,column){
+  if(!item||column==='allergensReviewed')return undefined;
+  const [field,lang]=column.split('_');
+  if(field==='ingredients'&&Array.isArray(item.ingredients))return item.ingredients.map(ingredient=>ingredient?.[lang]);
+  return lang?item[field]?.[lang]:item[field];
+}
+
+function exportCSV(file,site,menu){
+  const keys=csvColumns(site.languages);
   const quote=value=>'"'+String(value??'').replace(/"/g,'""')+'"';
-  const rows=menu.items.map(item=>[
-    item.id,item.category,item.kind,
-    ...languages.map(lang=>item.name[lang]),
-    ...languages.map(lang=>item.description[lang]),
-    item.price,item.priceUnit,
-    ...languages.map(lang=>item.ingredients.map(ingredient=>ingredient[lang]).join('|')),
-    item.allergens.join('|'),item.allergensStatus,'',item.diet||'',item.status
-  ]);
+  const rows=menu.items.map(item=>keys.map(column=>{
+    const value=csvFieldValue(item,column);
+    return Array.isArray(value)?value.join('|'):value;
+  }));
   fs.writeFileSync(file,'\uFEFF'+[keys,...rows].map(row=>row.map(quote).join(';')).join('\r\n')+'\r\n');
   console.log('Esportate '+rows.length+' voci. Varianti, vini e menù fissi completi sono conservati nell’esportazione JSON.');
 }
@@ -177,14 +185,21 @@ function importCSV(file,site,menu){
   const header=rows.shift()?.map(key=>key.trim());
   if(!header?.includes('id'))throw new Error('Colonna id obbligatoria');
   if(new Set(header).size!==header.length)throw new Error('Colonne duplicate nel CSV');
+  const columns=csvColumns(site.languages);
+  const unknown=header.filter(column=>!columns.includes(column));
+  if(unknown.length)throw new Error('Colonne CSV non riconosciute per le lingue attive: '+unknown.map(column=>JSON.stringify(column)).join(', ')+'.');
   const seen=new Set(),candidate=structuredClone(menu);
+  const itemIndex=new Map(menu.items.map((item,index)=>[item.id,index]));
+  const fields=columns.filter(column=>column!=='id'&&column!=='allergensReviewed');
+  const changes=[];
   for(const [index,values] of rows.entries()){
     if(values.length!==header.length)throw new Error('Riga CSV '+(index+2)+': numero di colonne diverso dall’intestazione');
     const row=Object.fromEntries(header.map((key,i)=>[key,values[i]]));
     if(seen.has(row.id))throw new Error('Identificativo ripetuto nel CSV: '+row.id);
     seen.add(row.id);
-    let entry=candidate.items.find(item=>item.id===row.id);
-    const isNew=!entry;
+    const indexOfItem=itemIndex.get(row.id);
+    const isNew=indexOfItem===undefined;
+    let entry=candidate.items[indexOfItem];
     if(isNew){
       entry={id:row.id,aliases:[],badges:[],priceUnit:'portion',status:'available',ingredients:[],allergensStatus:'unknown'};
       candidate.items.push(entry);
@@ -213,11 +228,30 @@ function importCSV(file,site,menu){
     }
     if(Object.hasOwn(row,'diet')){
       if(row.diet)entry.diet=row.diet;
-      else delete entry.diet;
+      else if(entry.diet!=null)delete entry.diet;
     }
+    const previous=menu.items[indexOfItem];
+    const changedFields=fields.flatMap(field=>{
+      const before=csvFieldValue(previous,field);
+      const after=csvFieldValue(entry,field);
+      return isDeepStrictEqual(before,after)?[]:[{field,before,after}];
+    });
+    if(isNew||changedFields.length)changes.push({id:entry.id,isNew,fields:changedFields});
   }
   check(site,candidate);
-  return {candidate,count:rows.length};
+  return {candidate,changes,unchanged:rows.length-changes.length};
+}
+
+function summarizeImport(changes,unchanged){
+  const added=changes.filter(change=>change.isNew).length;
+  console.log('Righe nuove '+added+' · Modificate '+(changes.length-added)+' · Invariate '+unchanged+'.');
+  const format=value=>value===undefined?'(assente)':JSON.stringify(value);
+  for(const change of changes){
+    console.log('- '+change.id+(change.isNew?' (nuova)':' (modificata)'));
+    for(const {field,before,after} of change.fields){
+      console.log('  '+field+'  '+format(before)+' → '+format(after));
+    }
+  }
 }
 
 try{
@@ -239,11 +273,14 @@ try{
       fs.writeFileSync(file,JSON.stringify({schemaVersion:2,site,menu},null,2)+'\n');
       console.log('Configurazione e carta completa esportate.');
     }else{
-      const {candidate,count}=importCSV(file,site,menu);
+      const {candidate,changes,unchanged}=importCSV(file,site,menu);
       if(apply){
-        const backup=applyConfig(original,null,candidate);
-        console.log('Importazione applicata. Backup precedente: '+backup+'. Rigenera il sito per pubblicare.');
-      }else console.log('Anteprima valida: '+count+' voci aggiornate/aggiunte. Per applicare usa --apply. Nessuna voce viene eliminata dal CSV.');
+        if(changes.length){
+          const backup=applyConfig(original,null,candidate);
+          console.log('Importazione applicata. Backup precedente: '+backup+'. Rigenera il sito per pubblicare.');
+        }else console.log('Nessuna modifica da applicare.');
+      }else console.log('Anteprima valida. Per applicare le modifiche usa --apply.');
+      summarizeImport(changes,unchanged);
     }
   }else throw new Error('Comando non riconosciuto');
 }catch(error){

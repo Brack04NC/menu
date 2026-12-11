@@ -10,6 +10,7 @@ async function load(lang='it',query='',fixture={}){
  let clock=null;
  class LocalAssets extends ResourceLoader{fetch(url){const local=path.join(root,'dist',new URL(url).pathname);return fs.existsSync(local)?Promise.resolve(fs.readFileSync(local)):null;}}
  const dom=new JSDOM(html,{url:'https://menu.example/'+(fixture.module?'landing/':dir)+query,runScripts:'dangerously',resources:new LocalAssets(),pretendToBeVisual:true,virtualConsole,beforeParse(w){
+  if(fixture.historyState!==undefined)w.history.replaceState(fixture.historyState,'');
   w.matchMedia=q=>({matches:false,media:q,addEventListener(){},removeEventListener(){}});
   w.HTMLElement.prototype.scrollIntoView=function(){};w.HTMLElement.prototype.scrollBy=function({left=0}){this.scrollLeft+=left;};w.HTMLElement.prototype.scrollTo=function({left=0,top=0}){this.scrollLeft=left;this.scrollTop=top;};
   w.HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','');};w.HTMLDialogElement.prototype.close=function(){this.removeAttribute('open');this.dispatchEvent(new w.Event('close'));};

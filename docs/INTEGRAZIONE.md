@@ -4,8 +4,8 @@ La soluzione consigliata è una pagina dedicata nello stesso dominio, ad esempio
 
 ## Pagina dedicata
 
-1. Configura il dominio reale e il percorso in `config/site.json`, poi esegui la build completa.
-2. Copia `dist/assets/` nella cartella `/assets/` del dominio e la cartella `dist/menu/` in `/menu/` (o il percorso scelto). Se la landing già usa `/assets/`, unisci i file senza eliminare quelli esistenti: scegli nomi fotografici non in conflitto.
+1. Configura il dominio reale e il percorso in `config/site.json`. Quando integri la carta in un sito esistente, imposta `"assetScope": "menu"` per collocare immagini, bundle, PDF e QR sotto il percorso della carta. Esegui la build completa e la verifica della revisione approvata descritta in [CONSEGNA.md](CONSEGNA.md).
+2. Con `assetScope:"menu"` copia `dist/menu/` in `/menu/` (o il percorso configurato). La cartella contiene anche le risorse. Se usi la configurazione predefinita, copia anche `dist/assets/` in `/assets/` e controlla i nomi già usati dalla landing prima di unire i file.
 3. Se il template costituisce l'intero sito, pubblica tutto il contenuto di `dist/` nella radice. Se esiste già una landing, **non sostituire il suo index.html**.
 4. Aggiungi un collegamento normale alla pagina:
 
@@ -13,7 +13,7 @@ La soluzione consigliata è una pagina dedicata nello stesso dominio, ad esempio
 <a href="/menu/">Consulta il menù</a>
 ```
 
-I percorsi delle pagine sono generati dal file di configurazione; gli asset rimangono nella radice `/assets/`. Per cambiare anche la posizione degli asset occorre adattare il generatore, non spostare soltanto alcuni file.
+I percorsi delle pagine e delle risorse sono generati dal file di configurazione. Il manifest riporta la posizione dei bundle, e con lo scope della carta riporta anche `assetDirectory`. I nomi logici `assets/…` nella configurazione restano validi in entrambi i casi.
 
 ## Modulo nella landing
 
@@ -21,6 +21,7 @@ La build produce `/menu/module.html` e la versione inglese. È un frammento, non
 
 - Leggi il nome del CSS generato in `dist/asset-manifest.json` e aggiungi il relativo `<link rel="stylesheet">` alla landing.
 - Inserisci il frammento HTML come markup nel template del sito. Deve esserci **una sola istanza** con ID `lume-menu` per documento.
+- Il layout si adatta alla larghezza della colonna. Il modulo salva filtri e dettaglio nella cronologia del browser senza riscrivere query o ancore della landing. I collegamenti condivisi aprono la pagina dedicata.
 - Il frammento contiene un elemento `main`: inseriscilo fuori da un altro `main` oppure adegua la semantica del contenitore nel template d'integrazione.
 - Script inseriti tramite `innerHTML` non vengono eseguiti dal browser; un CMS può rimuoverli. In quel caso includi il bundle generato dal template del CMS e inizializza esplicitamente:
 
@@ -34,7 +35,7 @@ Le prove DOM incluse verificano che il modulo mantenga i controlli esterni, il c
 
 ## Iframe isolato
 
-Usa `embed.html` quando non puoi inserire il componente nel template. La pagina è completa e ha le stesse funzioni. Per il percorso lingua inglese puoi usare `/menu/en/?mode=table`.
+Usa `embed.html` quando non puoi inserire il componente nel template e pubblichi anche questo file alla radice. Puoi usare direttamente `/menu/?mode=table` quando pubblichi solo il percorso della carta e `/menu/en/?mode=table` per l’inglese.
 
 ```html
 <iframe
@@ -62,9 +63,9 @@ Il file `_headers` è un esempio per hosting che lo supportano, **non una garanz
 - HTML/dati/PDF/QR e immagini: `Cache-Control: no-cache` oppure una durata breve concordata;
 - CSS/JS con hash: cache lunga e `immutable`;
 - `X-Content-Type-Options: nosniff` e una Referrer-Policy coerente;
-- CSP secondo l'installazione: script/style/font/img locali; autorizza gli script inline JSON-LD, la configurazione del componente e l'azione di stampa con hash/nonce o separali in file. Non copiare una CSP generica che blocchi queste funzioni;
+- CSP secondo l'installazione. Considera gli script locali, i brevi script inline che inizializzano tema e modalità tavolo, i metadati JSON-LD, i dati del modulo e il comando di stampa. Per una politica restrittiva, verifica le direttive con l'HTML generato ed esegui il collaudo con la stessa politica del sito pubblico.
 - `frame-ancestors` o X-Frame-Options coerenti con l'iframe. Per la pagina dedicata puoi limitare l'incorporamento, per l'iframe autorizza esplicitamente la landing.
 
-Il dominio configurato per la demo Cloudflare Pages è `menu.doublen.it`. Per il deploy da GitHub seleziona `main`, nessun preset, comando di build vuoto e `dist` come cartella di output. Esegui la build completa prima del commit, apri una pull request e integra dopo il successo della verifica di corrispondenza di `dist` in GitHub Actions. Aggiungi il dominio personalizzato in Pages, poi collega il CNAME `menu` al nome `pages.dev` assegnato al progetto presso il gestore DNS. Prima di diffondere il link o stampare il QR, verifica HTTPS e l'accesso da una finestra senza account.
+Il dominio configurato per la demo Cloudflare Pages è `menu.doublen.it`. Per il deploy da GitHub seleziona `main`, nessun preset, comando di build vuoto e `dist` come cartella di output. Esegui la build completa prima del commit e apri una pull request. In GitHub rendi obbligatorio il job `verify` prima del merge su `main`, così Pages riceve una distribuzione che ha superato la CI. Dopo il merge verifica che Pages riporti il commit atteso e individua il deployment precedente per un eventuale ripristino. Aggiungi il dominio personalizzato in Pages, poi collega il CNAME `menu` al nome `pages.dev` assegnato al progetto presso il gestore DNS. Prima di diffondere il link o stampare il QR, verifica HTTPS e l'accesso da una finestra senza account.
 
-Mappe e prenotazioni configurate sono collegamenti esterni. Per il dominio pubblico e la landing ospitante, aggiorna l'informativa in base ai servizi attivi e agli eventuali log di hosting. Tema e preferiti sono locali al dispositivo e cancellabili dal menù. Ricerca ed esclusioni sono nel frammento dell'indirizzo, che le richieste HTTP omettono. Il link copiato dal dettaglio contiene solo l'identificativo del piatto. Gli URL precedenti con filtri nella query vengono convertiti dopo il caricamento.
+Mappe e prenotazioni configurate sono collegamenti esterni. Per il dominio pubblico e la landing ospitante, aggiorna l'informativa in base ai servizi attivi e agli eventuali log di hosting. Tema e preferiti sono locali al dispositivo e cancellabili dal menù. Nella pagina dedicata ricerca ed esclusioni sono nel frammento dell'indirizzo, che le richieste HTTP omettono. Il link copiato dal dettaglio contiene solo l'identificativo del piatto. Gli URL precedenti della pagina dedicata con filtri nella query vengono convertiti dopo il caricamento.

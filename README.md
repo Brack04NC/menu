@@ -16,7 +16,7 @@ python3 -m pip install -r requirements.txt
 npm run build
 ```
 
-La build completa usa Node, Pillow e ReportLab. Le dipendenze JavaScript servono ai test DOM. Se modifichi solo testi o prezzi e mantieni foto, logo, marchio e indirizzo QR già generati, puoi usare `npm run build:content`. La scorciatoia riusa PDF, QR e immagini di condivisione. Prima di consegnare esegui la build completa.
+La build completa usa Node, Pillow e ReportLab. Le dipendenze JavaScript servono ai test DOM e browser. Dopo una build completa, puoi usare `npm run build:content` per modifiche alla sola interfaccia. Il comando riusa PDF, QR e immagini generate solo se i relativi input corrispondono al manifest precedente. Per modifiche a prezzi, ingredienti, allergeni, marchio o destinazione del QR, esegui `npm run build`. Serve una build completa anche se il manifest esistente non registra l'impronta degli input.
 
 La validazione precede la sostituzione del sito generato. Se fallisce, `dist/` rimane nella precedente versione valida. I sorgenti modificati sono una bozza finché non rigeneri e pubblichi `dist/`.
 
@@ -31,9 +31,10 @@ La validazione precede la sostituzione del sito generato. Se fallisce, `dist/` r
 | `phone/email/reservationUrl/mapsUrl/landingUrl` | Lascia `null` i servizi non utilizzati. I collegamenti appaiono solo se configurati; i link esterni devono usare HTTPS. |
 | `coverCharge/currency/timezone` | Numero, codice ISO valuta (es. EUR), fuso IANA (es. Europe/Rome). |
 | `baseUrl/menuPath` | Origine HTTPS e percorso con `/` finale, es. `https://locale.it`, `/menu/`. Generano canonical, QR e pagine. |
+| `assetScope` | Facoltativo. Con `menu`, immagini, bundle, PDF e QR sono nella cartella della carta, ad esempio `/menu/assets/`. Il valore predefinito `root` mantiene `/assets/`. |
 | `languages/defaultLanguage` | Lingue disponibili `it`/`en` e predefinita. Entrambe hanno metadati e URL dedicati. |
 | `updatedAt` | Data di aggiornamento `YYYY-MM-DD`, visibile online e nei PDF. |
-| `isDemo/contentReviewed` | Per un cliente reale imposta `false/true` **dopo** l'approvazione dei contenuti. |
+| `isDemo/contentReviewed` | Per un cliente reale imposta `false/true` dopo la verifica dei dati. Registra poi la revisione approvata come indicato nella [procedura di consegna](docs/CONSEGNA.md). |
 | `seo` | Titoli e descrizioni localizzati, immagine, indicizzazione. La demo impone `indexable:false`. Abilita l'indicizzazione solo sul dominio pubblico reale. |
 | `branding` | Colori di carta, superfici, testo, testo secondario, accento, bordi e sfondo tenue per entrambi i temi; `typography`: serif/sans. |
 | `features` | Attiva/disattiva riquadro principale, preferiti, stampa, voci non disponibili e vista compatta da QR. |
@@ -48,7 +49,7 @@ node scripts/preset.mjs contemporaneo
 node scripts/preset.mjs pizzeria
 ```
 
-Il comando sostituisce soltanto colori e tipografia in `branding`; rigenera dopo aver scelto il preset. Puoi poi modificare i singoli colori. Il controllo dei contrasti nei test va rieseguito quando cambi la palette.
+Il comando sostituisce colori e tipografia in `branding`. Rigenera il menù dopo aver scelto il preset. La build valida un contrasto di almeno 4,5:1 per testo principale, testo secondario e accento sugli sfondi della carta, in entrambi i temi. Per una consegna cliente verifica anche gli stati dei controlli e il CSS della landing.
 
 ## Carta e informazioni alimentari
 
@@ -90,6 +91,8 @@ La sezione «Cerca anche» li mostra sotto i pulsanti della scheda, con la lingu
 
 `courses` contiene le portate con `itemIds` dei cibi esistenti. `mode:"all"` include tutti i piatti elencati; `mode:"choice",choose:1` indica una scelta fra le alternative. `inclusions` contiene pane, acqua, calice ecc. con ingredienti e allergeni propri. `extraAllergens` serve per eventuali ulteriori preparazioni dichiarate.
 
+Per voci di servizio come il coperto incluso, usa `nonFood:true` con nome e descrizione. Ingredienti e allergeni della voce devono essere assenti o vuoti. Le inclusioni alimentari richiedono la consueta dichiarazione verificata.
+
 `availability` e `conditions` sono testi bilingui da mantenere coerenti con il calendario. Sono supportati anche `reservationRequired`, `minPeople` e `audience:"children"`; usa `name/description/conditions` per spiegare sostituzioni, porzioni e condizioni del menù bambini. Una proposta diventa non disponibile se manca una portata necessaria o non restano abbastanza alternative disponibili.
 
 Il collegamento di un piatto si copia dalla sua scheda. Se la Clipboard API non è disponibile o nega il permesso (anche nell’iframe), nella stessa finestra appare un campo già selezionato per la copia manuale. Una risposta tardiva non modifica la scheda di un altro piatto.
@@ -113,7 +116,7 @@ node scripts/data.mjs restore-json backup.json
 node scripts/data.mjs restore-json backup.json --apply
 ```
 
-Importazione e ripristino sono un'anteprima validata finché non aggiungi `--apply`. Prima di applicare viene creato un backup in `config/backups/`. Non pubblicano automaticamente. Il CSV aggiorna/aggiunge le voci elencate, preserva le opzioni esistenti e non cancella le altre. Usa `status:suspended` o modifica il JSON per togliere una voce. Ingredienti e allergeni nel CSV sono separati da `|`. Il file è UTF-8 con separatore `;`; il parser gestisce virgolette, ritorni a capo e anche CSV con virgola. Per nuovi vini devi completare nel JSON i campi specifici; le voci incomplete non passano la validazione.
+Importazione e ripristino sono un'anteprima validata finché non aggiungi `--apply`. L’anteprima CSV distingue nuove voci, modifiche e righe invariate e mostra i valori prima e dopo. Usa le intestazioni del CSV esportato. Il comando blocca intestazioni sconosciute o duplicate. Le modifiche applicate generano un backup in `config/backups/`. Un CSV invariato lascia i file intatti. Il CSV preserva le opzioni esistenti e si applica alle sole voci elencate. Usa `status:suspended` o modifica il JSON per togliere una voce. Ingredienti e allergeni nel CSV sono separati da `|`. Il file è UTF-8 con separatore `;`. Il parser gestisce virgolette, ritorni a capo e anche CSV con virgola. Per nuovi vini completa nel JSON i campi specifici.
 
 L'esportazione JSON include tutti i dettagli di sito e carta; conserva anche sorgenti e originali fotografici per un ripristino completo. In un repository Git, lo storico delle versioni integra questi backup manuali.
 
@@ -132,6 +135,8 @@ npm run test:dom
 npm run build:content
 ```
 
-GitHub Actions esegue i controlli su ogni pull request e su `main`, usando Node 24 e Python 3.12. Verifica anche che `dist/` nel commit corrisponda agli artefatti della build completa.
+Per ripetere il collaudo browser in locale, installa Chromium di Playwright con `npx playwright install --only-shell chromium` ed esegui `npm run test:browser`. Se usi un Chromium già installato, indica il binario con `CHROMIUM_PATH`.
 
-Le prove funzionali incluse si basano sulla carta demo. Dopo averla sostituita, adatta identificativi e conteggi dei test. Il validatore della build si applica a qualsiasi carta. Tema e preferiti sono salvati nel localStorage e si cancellano dalla schermata Privacy. Ricerca ed esclusioni alimentari restano nel frammento dell'indirizzo, visibile al browser. Il pulsante di condivisione copia il collegamento al solo piatto.
+GitHub Actions esegue i controlli su ogni pull request e su `main`, usando Node 24, Python 3.12 e Chromium. Verifica la corrispondenza di `dist/` con entrambe le build e l’approvazione della revisione per una carta cliente.
+
+Le prove funzionali incluse si basano sulla carta demo. Dopo averla sostituita, adatta identificativi e conteggi dei test. Il validatore della build si applica a qualsiasi carta. Tema e preferiti sono salvati nel localStorage e si cancellano dalla schermata Privacy. Nella pagina dedicata ricerca ed esclusioni alimentari restano nel frammento dell'indirizzo. Il modulo le conserva nella propria cronologia del browser. Il pulsante di condivisione copia il collegamento al solo piatto.

@@ -1910,6 +1910,7 @@
             "it": "Coperto",
             "en": "Cover charge"
           },
+          "nonFood": true,
           "description": {
             "it": "Incluso nel prezzo",
             "en": "Included in the price"
@@ -2063,6 +2064,7 @@
             "it": "Coperto",
             "en": "Cover charge"
           },
+          "nonFood": true,
           "description": {
             "it": "Incluso nel prezzo",
             "en": "Included in the price"

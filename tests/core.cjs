@@ -2,6 +2,17 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const C=require('../src/core.js'),S=require('../config/site.json'),M=require('../config/menu.json');
 const clone=x=>structuredClone(x),at=new Date('2026-10-04T11:00:00Z');
 test('canonical data and bilingual content pass validation',()=>{assert.deepEqual(C.validate(S,M),[]);for(const lang of S.languages){const p=C.prepare(S,M,lang,at);assert.equal(p.items.length,27);assert.equal(p.allergens.length,14);assert.ok(p.items.every(i=>i.name&&i.description&&i.ingredients.length));}});
+
+test('a restaurant palette needs readable text on each of its surfaces in both themes',()=>{
+ const site=clone(S);
+ site.isDemo=false;
+ site.contentReviewed=true;
+ site.branding.light.ink=site.branding.light.paper;
+ site.branding.dark.accent=site.branding.dark.soft;
+ const errors=C.validate(site,M);
+ assert.ok(errors.some(error=>error.startsWith('site.branding.light.ink: contrasto 1.00:1 su paper')));
+ assert.ok(errors.some(error=>error.startsWith('site.branding.dark.accent: contrasto 1.00:1 su soft')));
+});
 test('missing, unverified, text and unknown allergen data are rejected',()=>{for(const mutate of [i=>delete i.allergens,i=>i.allergens=['7'],i=>i.allergens=[99],i=>i.allergensStatus='unknown']){const m=clone(M);mutate(m.items.find(i=>i.id==='burrata'));assert.ok(C.validate(S,m).some(x=>/allergen/.test(x)));}});
 test('strict prices, duplicate IDs, missing references and impossible choices are rejected',()=>{for(const value of ['12,50',NaN,-1,Infinity,12.345]){const m=clone(M);m.items[0].price=value;assert.ok(C.validate(S,m).some(x=>/prezzo/.test(x)));}const m=clone(M);m.items[1].id=m.items[0].id;m.fixedMenus[0].courses[0]={...m.fixedMenus[0].courses[0],mode:'choice',choose:4,itemIds:['not-a-dish']};assert.ok(C.validate(S,m).length>=3);});
 test('malformed collections yield validation errors instead of crashing',()=>{for(const field of ['ingredients','variants','supplements']){const m=clone(M);m.items[0][field]={bad:true};assert.ok(C.validate(S,m).length);}for(const field of ['courses','inclusions']){const m=clone(M);m.fixedMenus[0][field]={bad:true};assert.ok(C.validate(S,m).length);}});

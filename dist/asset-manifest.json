@@ -1,11 +1,12 @@
 {
   "schemaVersion": 1,
-  "css": "assets/menu-1e1bf431e7a5.css",
-  "js": "assets/menu-fe395ee51b9d.js",
+  "css": "assets/menu-d8011da4ceeb.css",
+  "js": "assets/menu-ea6db79e1702.js",
   "updatedAt": "2026-11-26",
   "qrUrl": "https://menu.doublen.it/menu/?mode=table",
   "canonical": {
     "it": "https://menu.doublen.it/menu/",
     "en": "https://menu.doublen.it/menu/en/"
-  }
+  },
+  "assetInputsHash": "d38e7f0a145e137dbf3a6a5f2a85c9b5d825cd1dfbee230a9ef7705c7dfafb69"
 }

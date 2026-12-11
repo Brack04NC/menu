@@ -17,6 +17,20 @@
     });
   }
   const validDate=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&!Number.isNaN(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
+  const hexColor=value=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value);
+  const textContrast=4.5;
+  function luminance(color){
+    const weights=[0.2126,0.7152,0.0722];
+    return weights.reduce((sum,weight,index)=>{
+      const channel=parseInt(color.slice(1+index*2,3+index*2),16)/255;
+      const linear=channel<=0.04045?channel/12.92:((channel+0.055)/1.055)**2.4;
+      return sum+weight*linear;
+    },0);
+  }
+  function contrast(first,second){
+    const a=luminance(first)+0.05,b=luminance(second)+0.05;
+    return Math.max(a,b)/Math.min(a,b);
+  }
   function validate(site,menu){
     const errors=[];
     const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
@@ -75,6 +89,7 @@
       need(url.protocol==='https:'&&url.origin===site.baseUrl.replace(/\/$/,''),'site.baseUrl','baseUrl deve essere un dominio HTTPS senza percorso');
     }catch(_){need(false,'site.baseUrl','baseUrl non valido');}
     need(typeof site.menuPath==='string'&&/^\/(?:[a-zA-Z0-9_-]+\/)+$/.test(site.menuPath),'site.menuPath','usa un percorso come /menu/');
+    if(own(site,'assetScope'))need(['root','menu'].includes(site.assetScope),'site.assetScope','usa root o menu');
     need(validDate(site.updatedAt),'site.updatedAt','updatedAt deve essere una data valida YYYY-MM-DD');
     need(typeof site.isDemo==='boolean','site.isDemo','isDemo deve essere true o false');
     need(site.isDemo!==false||site.contentReviewed===true,'site.contentReviewed','per un locale reale imposta contentReviewed:true dopo la verifica');
@@ -95,8 +110,17 @@
     localized(site.privacy?.notice,'site.privacy.notice');
     https(site.privacy?.policyUrl,'site.privacy.policyUrl');
     for(const theme of ['light','dark']){
+      const colors=site.branding?.[theme]||{};
+      const path='site.branding.'+theme;
       for(const key of ['paper','surface','ink','muted','accent','line','soft']){
-        need(/^#[0-9a-f]{6}$/i.test(site.branding?.[theme]?.[key]),'site.branding.'+theme+'.'+key,'colore hex richiesto');
+        need(hexColor(colors[key]),path+'.'+key,'colore hex richiesto');
+      }
+      for(const foreground of ['ink','muted','accent']){
+        for(const background of ['paper','surface','soft']){
+          if(!hexColor(colors[foreground])||!hexColor(colors[background]))continue;
+          const ratio=contrast(colors[foreground],colors[background]);
+          need(ratio>=textContrast,path+'.'+foreground,`contrasto ${ratio.toFixed(2)}:1 su ${background}. Serve almeno 4.5:1 per il testo.`);
+        }
       }
     }
     need(['serif','sans'].includes(site.branding?.typography),'site.branding.typography','usa serif o sans');
@@ -241,6 +265,14 @@
         if(!object(inclusion)){need(false,path,'inclusione non valida');return;}
         localized(inclusion.name,path+'.name');
         localized(inclusion.description,path+'.description');
+        if(own(inclusion,'nonFood'))need(typeof inclusion.nonFood==='boolean',path+'.nonFood','usa true o false');
+        if(inclusion.nonFood===true){
+          for(const field of ['ingredients','allergens']){
+            const value=inclusion[field];
+            need(value==null||(Array.isArray(value)&&value.length===0),path+'.'+field,'un servizio non può contenere dati alimentari');
+          }
+          return;
+        }
         allergy(inclusion,path);
         ingredients(inclusion.ingredients,path+'.ingredients');
       });
@@ -294,6 +326,13 @@
     };
   }
   function isVisible(item,site){return Boolean(item)&&item.availabilityState!=='suspended'&&(site.features.showUnavailable||item.availabilityState==='available');}
+  function localizeMeasure(value,lang){
+    if(typeof value!=='string')return value;
+    // Keep custom formats intact. Change the separator only for a simple decimal followed by a unit.
+    return value.replace(/^(\s*\d+)[.,](\d+(?=\s*(?:%|ml|cl|dl|l|fl\s*oz)\s*$))/i,(_,integer,fraction)=>
+      integer+(lang==='it'?',':'.')+fraction
+    );
+  }
   function prepare(site,menu,lang='it',date=new Date()){
     const categories=menu.categories.map(category=>({...category,name:localize(category.name,lang),subtitle:localize(category.subtitle,lang)}));
     const allergens=menu.allergens.map(allergen=>({...allergen,name:localize(allergen.name,lang),description:localize(allergen.description,lang)}));
@@ -310,6 +349,11 @@
         badge:localize(item.badge,lang),
         producer:localize(item.producer,lang),
         pairing:localize(item.pairing,lang),
+        ...(item.kind==='wine'?{
+          volume:localizeMeasure(item.volume,lang),
+          glassVolume:localizeMeasure(item.glassVolume,lang),
+          alcohol:localizeMeasure(item.alcohol,lang)
+        }:{}),
         variants,
         supplements,
         allergens:[...new Set([...item.allergens,...[...variants,...supplements].flatMap(option=>option.allergens)])].sort((a,b)=>a-b),
@@ -325,7 +369,8 @@
         ...inclusion,
         name:localize(inclusion.name,lang),
         description:localize(inclusion.description,lang),
-        ingredients:inclusion.ingredients.map(value=>localize(value,lang))
+        ingredients:(inclusion.ingredients||[]).map(value=>localize(value,lang)),
+        allergens:inclusion.allergens||[]
       }));
       const all=courses.flatMap(course=>course.items);
       return {

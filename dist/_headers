@@ -13,13 +13,13 @@
   Cache-Control: no-cache
 /assets/favicon.svg
   Cache-Control: no-cache
-/assets/menu-1e1bf431e7a5.css
+/assets/menu-d8011da4ceeb.css
+  Cache-Control: public, max-age=31536000, immutable
+/assets/menu-ea6db79e1702.js
   Cache-Control: public, max-age=31536000, immutable
 /assets/menu-en.pdf
   Cache-Control: no-cache
   X-Robots-Tag: noindex
-/assets/menu-fe395ee51b9d.js
-  Cache-Control: public, max-age=31536000, immutable
 /assets/menu-it.pdf
   Cache-Control: no-cache
   X-Robots-Tag: noindex
